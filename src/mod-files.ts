@@ -93,14 +93,14 @@ export function versionMatches(predicate: string, version = GAME): boolean {
   });
 }
 
-function fits(dependency: unknown): { fits: boolean; wants: string } {
+function fits(dependency: unknown, game: string): { fits: boolean; wants: string } {
   if (dependency == null) return { fits: true, wants: '' };
   const list = Array.isArray(dependency) ? dependency.map(String) : [String(dependency)];
-  return { fits: list.some(item => versionMatches(item)), wants: list.join(' or ') };
+  return { fits: list.some(item => versionMatches(item, game)), wants: list.join(' or ') };
 }
 
 /** What the JAR says about itself. Never throws: unreadable files come back as 'unknown'. */
-export async function describeJar(file: string): Promise<ModInfo> {
+export async function describeJar(file: string, game = GAME): Promise<ModInfo> {
   const base = path.basename(file);
   const info: ModInfo = { file: base, id: '', title: '', version: '', loader: 'unknown', fitsGame: true, wants: '' };
   try {
@@ -112,7 +112,7 @@ export async function describeJar(file: string): Promise<ModInfo> {
       info.id = typeof meta.id === 'string' ? meta.id : '';
       info.title = typeof meta.name === 'string' ? meta.name : info.id;
       info.version = typeof meta.version === 'string' ? meta.version : '';
-      const check = fits(meta.depends?.minecraft);
+      const check = fits(meta.depends?.minecraft, game);
       info.fitsGame = check.fits; info.wants = check.wants;
       return info;
     }
@@ -157,7 +157,7 @@ export async function strayFiles(dir: string): Promise<string[]> {
 export type ImportCandidate = ModInfo & { status: 'ready' | 'installed' | 'incompatible'; reason: string };
 
 /** Mods in the normal Minecraft folder and whether each can come over. */
-export async function importCandidates(from: string, to: string): Promise<ImportCandidate[]> {
+export async function importCandidates(from: string, to: string, game = GAME): Promise<ImportCandidate[]> {
   const ownIds = new Set<string>(), ownNames = new Set<string>();
   for (const name of await jars(to)) { ownNames.add(name.toLowerCase()); const info = await describeJar(path.join(to, name)); if (info.id) ownIds.add(info.id); }
   if (await realDirectory(to)) {
@@ -169,7 +169,7 @@ export async function importCandidates(from: string, to: string): Promise<Import
   const seen = new Set<string>();
   const result: ImportCandidate[] = [];
   for (const name of await jars(from)) {
-    const info = await describeJar(path.join(from, name));
+    const info = await describeJar(path.join(from, name), game);
     const issue = problem(info);
     let status: ImportCandidate['status'] = 'ready', reason = '';
     if (issue) { status = 'incompatible'; reason = issue; }
@@ -188,7 +188,7 @@ function targetName(name: string): string { return name.replace(/\.temp\.jar$/i,
  * Installs mod files dropped onto the launcher. Always copies, so the originals stay where they were.
  * Each file comes back added or with the reason it was left out.
  */
-export async function addModFiles(files: unknown, to: string): Promise<{ added: string[]; skipped: { file: string; reason: string }[] }> {
+export async function addModFiles(files: unknown, to: string, game = GAME): Promise<{ added: string[]; skipped: { file: string; reason: string }[] }> {
   if (!Array.isArray(files) || files.length > 200 || files.some(file => typeof file !== 'string')) throw new Error('Invalid file list.');
   if (!await realDirectory(to)) throw new Error('Mods directory must be a real directory.');
   const ownIds = new Set<string>();
@@ -201,7 +201,7 @@ export async function addModFiles(files: unknown, to: string): Promise<{ added: 
     const stat = await lstat(source).catch(() => undefined);
     if (!stat?.isFile() || stat.isSymbolicLink() || stat.size > 200 * 1024 * 1024) { skipped.push({ file, reason: 'Not a regular file' }); continue; }
     if (path.resolve(path.dirname(source)).toLowerCase() === path.resolve(to).toLowerCase()) { skipped.push({ file, reason: 'Already in NicoClient' }); continue; }
-    const info = await describeJar(source);
+    const info = await describeJar(source, game);
     const issue = problem(info);
     if (issue) { skipped.push({ file, reason: issue }); continue; }
     if (info.id && ownIds.has(info.id)) { skipped.push({ file, reason: 'Already in NicoClient' }); continue; }
@@ -215,11 +215,11 @@ export async function addModFiles(files: unknown, to: string): Promise<{ added: 
 }
 
 /** Copies every importable mod. Never overwrites a file, and never imports two copies of one mod. */
-export async function importMods(from: string, to: string): Promise<{ imported: string[]; skipped: number }> {
+export async function importMods(from: string, to: string, game = GAME): Promise<{ imported: string[]; skipped: number }> {
   if (!await realDirectory(to)) throw new Error('Mods directory must be a real directory.');
   const imported: string[] = [];
   let skipped = 0;
-  for (const candidate of await importCandidates(from, to)) {
+  for (const candidate of await importCandidates(from, to, game)) {
     if (candidate.status !== 'ready') { skipped++; continue; }
     const source = path.join(from, candidate.file);
     const stat = await lstat(source);

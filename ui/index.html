@@ -12,19 +12,20 @@
 <body>
   <div class="backdrop" aria-hidden="true"><span></span><span></span><span></span></div>
   <div class="toasts" id="toasts" role="status" aria-live="polite"></div>
-  <div class="drop-zone" id="drop-zone" hidden><div><strong>Drop mods to install</strong><small>Fabric 1.21.11 .jar files. They are copied; your originals stay where they are.</small></div></div>
+  <div class="drop-zone" id="drop-zone" hidden><div><strong>Drop mods to install</strong><small id="drop-text">Fabric .jar files for the selected instance. They are copied; your originals stay where they are.</small></div></div>
   <div class="app">
     <aside class="sidebar">
       <div class="brand"><img src="../assets/icon.png" alt=""><div><strong>NicoClient</strong><small>BY NICOWEYIN</small></div></div>
       <nav aria-label="Main navigation">
         <button class="nav active" data-page="home"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 11l8-7 8 7v9h-5v-6H9v6H4z"/></svg><span>Home</span></button>
-        <button class="nav" data-page="mods"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l8 4.5v9L12 21l-8-4.5v-9zM4 7.5l8 4.5 8-4.5M12 12v9"/></svg><span>Mods</span></button>
+        <button class="nav" data-page="instances"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3.5" y="3.5" width="7" height="7" rx="1.6"/><rect x="13.5" y="3.5" width="7" height="7" rx="1.6"/><rect x="3.5" y="13.5" width="7" height="7" rx="1.6"/><path d="M17 14v6M14 17h6"/></svg><span>Instances</span></button>
+        <button class="nav" data-page="mods"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l8 4.5v9L12 21l-8-4.5v-9zM4 7.5l8 4.5 8-4.5M12 12v9"/></svg><span>Browse</span></button>
         <button class="nav" data-page="cosmetics"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l2.3 5.6L20 9.3l-4.4 3.9 1.3 5.8L12 16l-4.9 3 1.3-5.8L4 9.3l5.7-.7z"/></svg><span>Cosmetics</span></button>
         <button class="nav" data-page="settings"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M12 3v3M12 18v3M3 12h3M18 12h3M5.6 5.6l2.1 2.1M16.3 16.3l2.1 2.1M18.4 5.6l-2.1 2.1M7.7 16.3l-2.1 2.1"/></svg><span>Settings</span></button>
       </nav>
       <div class="sidebar-card">
-        <small>READY TO PLAY</small>
-        <strong>Fabric 1.21.11</strong>
+        <small>SELECTED INSTANCE</small>
+        <button class="instance-switch" id="instance-switch" title="Switch instance"><span class="inst-badge" id="side-badge">N</span><span class="inst-text"><strong id="side-name">NicoClient</strong><small id="side-version">Fabric 1.21.11</small></span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 10l4-4 4 4M8 14l4 4 4-4"/></svg></button>
         <button class="play play-small" id="play-side">▶&nbsp; Play</button>
       </div>
       <div class="sidebar-bottom"><span class="status-dot" id="status-dot"></span><span id="status-text">Starting…</span><small id="app-version"></small></div>
@@ -40,48 +41,81 @@
             <p>55 modules, your own cosmetics and a HUD you place yourself. Built around you.</p>
             <div class="hero-actions">
               <button class="play" id="play"><span>▶</span> PLAY</button>
-              <div class="version"><small>VERSION</small><strong>Java 1.21.11 · Fabric</strong></div>
+              <button class="version" id="hero-instance" title="Switch instance"><small>INSTANCE</small><strong id="hero-version">NicoClient · 1.21.11</strong></button>
             </div>
-            <p class="notice" id="game-status" role="status">Opens the official Minecraft Launcher. Choose NicoClient Fabric 1.21.11 there and press Play.</p>
+            <p class="notice" id="game-status" role="status">Opens the official Minecraft Launcher with your instance ready to start.</p>
             <button class="secondary" id="get-launcher" hidden>Get Minecraft Launcher</button>
           </div>
           <div class="hero-art" aria-hidden="true"><div class="orbit"></div><div class="orbit orbit-2"></div><img src="../assets/icon.png" alt=""><i></i><i></i><i></i><i></i><i></i><i></i></div>
         </div>
         <div class="panel update-banner" id="update-banner" hidden><div><strong id="update-banner-title"></strong><small id="update-banner-text"></small></div><progress id="update-banner-progress" max="100" value="0" hidden></progress><button class="primary" id="update-banner-install" hidden>Restart and update</button></div>
+        <div class="panel jump">
+          <div class="section-bar"><div><div class="eyebrow">JUMP BACK IN</div><h2>Your instances</h2></div><button class="secondary" id="home-all-instances">All instances →</button></div>
+          <div class="jump-row" id="jump-row"></div>
+        </div>
         <div class="status-row">
           <article class="status-tile"><span class="tile-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="4" width="16" height="16" rx="3"/><path d="M9 12l2 2 4-4"/></svg></span><div><small>MINECRAFT LAUNCHER</small><strong id="tile-launcher">–</strong></div></article>
           <article class="status-tile"><span class="tile-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4 21c1-4 4-6 8-6s7 2 8 6"/></svg></span><div><small>NICOCLIENT PROFILE</small><strong id="tile-profile">–</strong></div></article>
-          <article class="status-tile"><span class="tile-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l8 4.5v9L12 21l-8-4.5v-9zM4 7.5l8 4.5 8-4.5M12 12v9"/></svg></span><div><small>MODS ENABLED</small><strong id="tile-mods">–</strong></div></article>
+          <article class="status-tile"><span class="tile-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l8 4.5v9L12 21l-8-4.5v-9zM4 7.5l8 4.5 8-4.5M12 12v9"/></svg></span><div><small>MODS IN INSTANCE</small><strong id="tile-mods">–</strong></div></article>
         </div>
         <div class="home-grid">
           <div class="panel">
             <div class="section-bar"><div><div class="eyebrow">IN THE GAME</div><h2>Quick modules</h2></div><span class="hint" id="quick-status" role="status">Saved at once. A running game follows within two seconds.</span></div>
+            <p class="notice warn" id="quick-other" hidden></p>
             <div class="quick-grid" id="quick-modules"></div>
           </div>
           <div class="home-side">
             <button class="panel look-card" id="look-card" aria-label="Open Cosmetics"><canvas id="home-look" width="160" height="200"></canvas><div><div class="eyebrow">YOUR LOOK</div><strong id="home-look-text">Nothing equipped</strong><span class="link">Customize →</span></div></button>
             <div class="panel profiles"><div class="eyebrow">PROFILES</div><h2>Switch your setup</h2><div class="profile-list" id="profile-list"></div><p class="notice" id="profile-hint">Save your own in the game: Right Shift, then Profiles.</p></div>
-            <div class="panel news"><div class="eyebrow">WHAT'S NEW</div><h2 id="news-title">NicoClient</h2><ul><li>A new launcher that follows your accent color</li><li>Quick modules right here on Home</li><li>Server-safe mode for public servers</li><li>Profiles with PvP, Survival and Performance presets</li><li>Notifications and a snapping HUD editor in the game</li><li>A waypoint menu on the M key</li></ul></div>
+            <div class="panel news"><div class="eyebrow">WHAT'S NEW</div><h2 id="news-title">NicoClient</h2><ul><li>Instances: play any Fabric version, each with its own mods</li><li>Mod bundles: Performance, Shaders, PvP and more in one click</li><li>Resource packs and shaders from Modrinth</li><li>A new Browse page with tabs</li><li>Quick modules and profiles right here on Home</li></ul></div>
             <div class="panel tips"><div class="eyebrow">KEYS</div><ul><li><kbd>Right Shift</kbd><span>NicoClient menu</span></li><li><kbd>C</kbd><span>Zoom</span></li><li><kbd>Left Alt</kbd><span>Freelook</span></li><li><kbd>M</kbd><span>Waypoints</span></li><li><kbd>Right click</kbd><span>Module settings</span></li></ul></div>
           </div>
         </div>
       </section>
 
+      <section class="page" id="instances">
+        <div class="section-heading split"><div><div class="eyebrow">YOUR LIBRARY</div><h1>Instances<span class="accent">.</span></h1><p>Each instance has its own Minecraft version, mods, packs and worlds. The NicoClient mod runs on 1.21.11.</p></div><button class="primary" id="new-instance">+ New instance</button></div>
+        <div class="instance-grid" id="instance-grid"></div>
+      </section>
+
       <section class="page" id="mods">
-        <div class="section-heading"><div class="eyebrow">MAKE IT YOURS</div><h1>Discover mods<span class="accent">.</span></h1><p>Fabric mods for Minecraft 1.21.11 from Modrinth. Dependencies install on their own.</p></div>
-        <div class="panel">
-          <form id="mod-search-form" class="search-row"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6"/><path d="M20 20l-4.5-4.5"/></svg><input id="mod-query" type="search" placeholder="Search Modrinth mods   ( / )" aria-label="Search mods"><button class="primary">Search</button></form>
-          <div class="chips" id="mod-categories" role="group" aria-label="Category">
-            <button class="chip active" data-category="">Popular</button><button class="chip" data-category="optimization">Performance</button><button class="chip" data-category="utility">Utility</button><button class="chip" data-category="decoration">Decoration</button><button class="chip" data-category="storage">Storage</button><button class="chip" data-category="library">Libraries</button>
-          </div>
-          <p id="mod-status" class="notice" role="status"></p><progress id="mod-progress" max="100" value="0" hidden></progress>
-          <div id="mod-results" class="mod-grid"></div>
+        <div class="section-heading split"><div><div class="eyebrow">MAKE IT YOURS</div><h1>Browse<span class="accent">.</span></h1><p>Mods, bundles, resource packs and shaders from Modrinth, for the selected instance.</p></div>
+          <button class="target-pill" id="browse-target" title="Switch instance"><span class="inst-badge" id="browse-badge">N</span><span><small>INSTALLING INTO</small><strong id="browse-name">NicoClient · 1.21.11</strong></span></button></div>
+        <div class="tabs" role="tablist" aria-label="What to browse">
+          <button class="tab active" role="tab" data-tab="bundles">Bundles</button><button class="tab" role="tab" data-tab="mods">Mods</button><button class="tab" role="tab" data-tab="resourcepack">Resource packs</button><button class="tab" role="tab" data-tab="shader">Shaders</button>
         </div>
-        <div class="panel"><div class="section-bar"><div><div class="eyebrow">YOUR INSTANCE</div><h2>Installed mods</h2></div><div class="button-row"><button class="secondary" id="open-mods-here">Open folder</button><button class="secondary" id="check-all-mods">Check for updates</button><button class="secondary" id="refresh-mods">Refresh</button></div></div>
-          <div class="import-card" id="import-card" hidden><div><strong id="import-title"></strong><small id="import-text"></small></div><div class="button-row"><button class="secondary" id="import-details">Details</button><button class="primary" id="import-mods">Import all</button></div><ul class="import-list" id="import-list" hidden></ul></div>
-          <p class="notice warn" id="stray-files" hidden></p>
-          <div id="installed-mods"></div>
-          <p class="notice">NicoClient keeps its own mods folder, apart from your normal Minecraft. Drag Fabric 1.21.11 mods (.jar) onto this window to install them, or drop them into the folder; they show up here at once.</p></div>
+        <p id="mod-status" class="notice" role="status"></p><progress id="mod-progress" max="100" value="0" hidden></progress>
+
+        <div class="tab-panel active" data-panel="bundles">
+          <div class="bundle-grid" id="bundle-grid"></div>
+          <p class="notice">Bundles pick the newest stable version of each mod for your instance. Mods that do not exist for its Minecraft version yet are skipped and listed.</p>
+        </div>
+
+        <div class="tab-panel" data-panel="mods">
+          <div class="panel">
+            <form id="mod-search-form" class="search-row"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6"/><path d="M20 20l-4.5-4.5"/></svg><input id="mod-query" type="search" placeholder="Search Modrinth mods   ( / )" aria-label="Search mods"><button class="primary">Search</button></form>
+            <div class="chips" id="mod-categories" role="group" aria-label="Category">
+              <button class="chip active" data-category="">Popular</button><button class="chip" data-category="optimization">Performance</button><button class="chip" data-category="utility">Utility</button><button class="chip" data-category="decoration">Decoration</button><button class="chip" data-category="storage">Storage</button><button class="chip" data-category="library">Libraries</button>
+            </div>
+            <div id="mod-results" class="mod-grid"></div>
+          </div>
+          <div class="panel"><div class="section-bar"><div><div class="eyebrow">YOUR INSTANCE</div><h2>Installed mods</h2></div><div class="button-row"><button class="secondary" id="open-mods-here">Open folder</button><button class="secondary" id="check-all-mods">Check for updates</button><button class="secondary" id="refresh-mods">Refresh</button></div></div>
+            <div class="import-card" id="import-card" hidden><div><strong id="import-title"></strong><small id="import-text"></small></div><div class="button-row"><button class="secondary" id="import-details">Details</button><button class="primary" id="import-mods">Import all</button></div><ul class="import-list" id="import-list" hidden></ul></div>
+            <p class="notice warn" id="stray-files" hidden></p>
+            <div id="installed-mods"></div>
+            <p class="notice">Every instance keeps its own mods folder, apart from your normal Minecraft. Drag Fabric mods (.jar) onto this window to install them, or drop them into the folder; they show up here at once.</p></div>
+        </div>
+
+        <div class="tab-panel" data-panel="packs">
+          <p class="notice warn" id="shader-hint" hidden>Shaders need Iris. <button class="link-button" id="shader-bundle">Install the Shaders &amp; Graphics bundle</button></p>
+          <div class="panel">
+            <form id="pack-search-form" class="search-row"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6"/><path d="M20 20l-4.5-4.5"/></svg><input id="pack-query" type="search" placeholder="Search Modrinth" aria-label="Search packs"><button class="primary">Search</button></form>
+            <div id="pack-results" class="mod-grid"></div>
+          </div>
+          <div class="panel"><div class="section-bar"><div><div class="eyebrow">YOUR INSTANCE</div><h2 id="packs-installed-title">Installed</h2></div><div class="button-row"><button class="secondary" id="open-packs">Open folder</button></div></div>
+            <div id="installed-packs"></div>
+            <p class="notice" id="packs-note"></p></div>
+        </div>
       </section>
 
       <section class="page" id="cosmetics"><div class="section-heading"><div class="eyebrow">LOOK THE PART</div><h1>Cosmetics<span class="accent">.</span></h1><p>Capes, wings, halos and trails for your player. Only you can see them in the game.</p></div>
@@ -112,6 +146,22 @@
       </section>
       <footer>NOT AN OFFICIAL MINECRAFT PRODUCT. NOT APPROVED BY OR ASSOCIATED WITH MOJANG OR MICROSOFT.</footer>
     </main>
+  </div>
+  <dialog class="modal" id="instance-dialog">
+    <form method="dialog" id="instance-form">
+      <div class="eyebrow" id="dialog-eyebrow">NEW INSTANCE</div>
+      <h2 id="dialog-title">Create an instance</h2>
+      <label class="field"><span>Name</span><input id="instance-name" maxlength="32" required placeholder="My survival world"></label>
+      <label class="field" id="version-field"><span>Minecraft version (Fabric)</span><select id="instance-version"></select><small id="version-hint">The NicoClient mod with all its modules runs on 1.21.11. Other versions get Fabric and Modrinth mods.</small></label>
+      <div class="field"><span>Color</span><div class="swatches" id="instance-colors" role="radiogroup" aria-label="Instance color"></div></div>
+      <p class="notice" id="dialog-status" role="status"></p>
+      <div class="button-row end"><button class="secondary" value="cancel" formnovalidate id="dialog-cancel">Cancel</button><button class="primary" id="dialog-save" value="save">Create</button></div>
+    </form>
+  </dialog>
+  <div class="menu" id="instance-menu" role="menu" hidden>
+    <button role="menuitem" data-action="rename">Rename and color</button>
+    <button role="menuitem" data-action="folder">Open folder</button>
+    <button role="menuitem" data-action="delete" class="danger">Delete</button>
   </div>
 </body>
 </html>

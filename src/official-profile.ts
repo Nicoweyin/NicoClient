@@ -4,9 +4,12 @@ import { copyFile, lstat, mkdir, readFile, rename, stat, unlink, writeFile } fro
 import path from 'node:path';
 import { ensureMod } from './modrinth';
 
-const VERSION = 'fabric-loader-0.20.1-1.21.11';
 const NAME = 'NicoClient Fabric 1.21.11';
-const PROFILE_URL = 'https://meta.fabricmc.net/v2/versions/loader/1.21.11/0.20.1/profile/json';
+
+/** Which official-launcher profile an instance uses. The defaults are the original NicoClient profile. */
+export interface ProfileTarget { name: string; game: string; loader: string }
+export const DEFAULT_TARGET: ProfileTarget = { name: NAME, game: '1.21.11', loader: '0.20.1' };
+function versionId(target: ProfileTarget): string { return `fabric-loader-${target.loader}-${target.game}`; }
 
 export type OfficialLauncher = { kind: 'store' } | { kind: 'exe'; path: string };
 
@@ -23,12 +26,12 @@ export function findOfficialLauncher(env: NodeJS.ProcessEnv = process.env, exist
 
 export type ProfileState = 'first-run' | 'missing' | 'ready';
 
-export async function profileState(minecraft: string): Promise<ProfileState> {
+export async function profileState(minecraft: string, name = NAME): Promise<ProfileState> {
   let text: string;
   try { text = await readFile(path.join(minecraft, 'launcher_profiles.json'), 'utf8'); } catch { return 'first-run'; }
   try {
     const profiles = JSON.parse(text).profiles;
-    return Object.values(profiles as Record<string, any>).some(profile => profile?.name === NAME) ? 'ready' : 'missing';
+    return Object.values(profiles as Record<string, any>).some(profile => profile?.name === name) ? 'ready' : 'missing';
   } catch { return 'missing'; }
 }
 
@@ -52,33 +55,37 @@ export async function installLocalMod(source: string, mods: string): Promise<voi
 }
 
 // Only adds NicoClient's own profile and files; existing profiles and accounts are left untouched.
-export async function setupOfficialProfile(minecraft: string, game: string, modJar: string, icon?: string): Promise<void> {
+export async function setupOfficialProfile(minecraft: string, game: string, modJar: string | undefined, icon?: string, target: ProfileTarget = DEFAULT_TARGET): Promise<void> {
+  if (!/^\d{1,3}\.\d{1,3}(?:\.\d{1,3})?$/.test(target.game) || !/^\d{1,3}\.\d{1,3}\.\d{1,3}$/.test(target.loader)) throw new Error('Invalid instance version.');
+  const VERSION = versionId(target);
   const profileFile = path.join(minecraft, 'launcher_profiles.json');
   const original = await readFile(profileFile).catch(() => { throw new Error('The official Minecraft Launcher has not been set up yet. Install it, start it once, close it, and press PLAY again.'); });
   const profiles = JSON.parse(original.toString('utf8'));
   if (!profiles.profiles || typeof profiles.profiles !== 'object' || Array.isArray(profiles.profiles)) throw new Error('Unrecognized launcher profile file; it was not changed.');
-  const matches = (Object.values(profiles.profiles) as any[]).filter(profile => profile?.name === NAME);
-  if (matches.some(profile => profile.lastVersionId !== VERSION || path.resolve(profile.gameDir || '') !== path.resolve(game))) throw new Error('A different profile already has the NicoClient name; it was not changed.');
+  // The original profile is found by its name; instance profiles by their own game folder, so renaming an instance just renames its profile.
+  const original_ = target.name === NAME;
+  const matches = (Object.values(profiles.profiles) as any[]).filter(profile => original_ ? profile?.name === target.name : typeof profile?.gameDir === 'string' && path.resolve(profile.gameDir) === path.resolve(game));
+  if (original_ && matches.some(profile => profile.lastVersionId !== VERSION || path.resolve(profile.gameDir || '') !== path.resolve(game))) throw new Error('A different profile already has the NicoClient name; it was not changed.');
   if (matches.length > 1) throw new Error('Multiple NicoClient profiles already exist; none were changed.');
 
-  const response = await fetch(PROFILE_URL, { redirect: 'error', signal: AbortSignal.timeout(20000) });
+  const response = await fetch(`https://meta.fabricmc.net/v2/versions/loader/${target.game}/${target.loader}/profile/json`, { redirect: 'error', signal: AbortSignal.timeout(20000) });
   if (!response.ok) throw new Error(`Fabric profile request failed (HTTP ${response.status}).`);
   const bytes = Buffer.from(await response.arrayBuffer());
   const metadata = JSON.parse(bytes.toString('utf8'));
-  if (metadata.id !== VERSION || metadata.inheritsFrom !== '1.21.11' || metadata.mainClass !== 'net.fabricmc.loader.impl.launch.knot.KnotClient') throw new Error('Unexpected Fabric profile metadata.');
+  if (metadata.id !== VERSION || metadata.inheritsFrom !== target.game || metadata.mainClass !== 'net.fabricmc.loader.impl.launch.knot.KnotClient') throw new Error('Unexpected Fabric profile metadata.');
   const versionDir = path.join(minecraft, 'versions', VERSION);
   await mkdir(versionDir, { recursive: true });
   await writeFile(path.join(versionDir, `${VERSION}.json`), bytes);
   const mods = path.join(game, 'mods');
   await mkdir(mods, { recursive: true });
-  await ensureMod(mods, 'P7dR8mSH', /^fabric-api-/i, () => {});
-  await installLocalMod(modJar, mods);
+  await ensureMod(mods, 'P7dR8mSH', /^fabric-api-/i, () => {}, target.game);
+  if (modJar) await installLocalMod(modJar, mods);
 
   // Most recently used profiles come first in the official launcher.
   const now = new Date().toISOString();
   const existing = matches[0];
-  if (existing) { existing.lastUsed = now; if (icon) existing.icon = icon; }
-  else profiles.profiles[randomUUID().replace(/-/g, '')] = { name: NAME, type: 'custom', created: now, lastUsed: now, lastVersionId: VERSION, gameDir: game, ...(icon ? { icon } : {}) };
+  if (existing) { existing.lastUsed = now; existing.name = target.name; existing.lastVersionId = VERSION; if (icon) existing.icon = icon; }
+  else profiles.profiles[randomUUID().replace(/-/g, '')] = { name: target.name, type: 'custom', created: now, lastUsed: now, lastVersionId: VERSION, gameDir: game, ...(icon ? { icon } : {}) };
   const temp = path.join(minecraft, `.nicoclient-profile-${randomUUID()}.tmp`);
   try {
     await writeFile(temp, JSON.stringify(profiles, null, 2), { flag: 'wx' });
