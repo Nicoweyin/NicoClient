@@ -320,6 +320,7 @@ test('a profile applies modules and positions but never cosmetics, and only real
 test('Fabric version predicates match 1.21.11 like Fabric does', () => {
   for (const yes of ['*', '1.21.11', '>=1.21.9 <1.22', '~1.21.11', '1.21.x', '>=1.21', '^1.21.0']) assert.equal(versionMatches(yes), true, yes);
   for (const no of ['1.20.1', '>=1.21 <=1.21.4', '<1.21.11', '1.20.x', '~1.21.5 <1.21.10']) assert.equal(versionMatches(no), false, no);
+  for (const [range, game, yes] of [['~26.2-', '26.2', true], ['~26.2-', '26.1.2', false], ['>=1.21.11-alpha', '1.21.11', true], ['<1.21-', '1.21.11', false]]) assert.equal(versionMatches(range, game), yes, range + ' ' + game);
 });
 
 test('mod JARs explain themselves: Fabric, Forge, wrong version, Feather', () => withDir(async dir => {

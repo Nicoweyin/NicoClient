@@ -75,7 +75,10 @@ export function versionMatches(predicate: string, version = GAME): boolean {
     if (!term || term === '*' || term === 'x') return true;
     const match = /^(>=|<=|>|<|=|~|\^)?(.+)$/.exec(term);
     if (!match) return true;
-    const [, op = '', raw] = match;
+    // A trailing pre-release marker ("~26.2-", ">=1.21-alpha") only widens the range to pre-releases, which players do not run.
+    const [, op = '', full] = match;
+    const raw = full.replace(/-.*$/, '');
+    if (!raw) return true;
     if (/[x*]/i.test(raw)) {
       const prefix = raw.replace(/\.?[x*].*$/i, '');
       return version === prefix || version.startsWith(prefix + '.');

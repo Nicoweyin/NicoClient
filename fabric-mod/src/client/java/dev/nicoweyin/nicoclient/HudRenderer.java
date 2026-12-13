@@ -69,6 +69,7 @@ public final class HudRenderer {
             else label(g, text(module), x, y);
         }
         g.pose().popMatrix();
+        lowHealth(g, client);
         deathGuide(g, client);
         ArmorWarning.render(g);
     }
@@ -111,6 +112,51 @@ public final class HudRenderer {
         Ui.text(g, text, x + 8, y + 5, Ui.accentLight());
     }
 
+    /** A red glow that pulses at the screen edges while health is at or below the chosen level. */
+    private static void lowHealth(GuiGraphics g, Minecraft client) {
+        ModuleManager m = NicoClientMod.MODULES;
+        if (!m.lowHealth.enabled || client.player.isCreative() || client.player.isSpectator() || client.player.isDeadOrDying()) return;
+        float health = client.player.getHealth() + client.player.getAbsorptionAmount();
+        if (health > m.lowHealthAt.get()) return;
+        // Faster and stronger the closer to death.
+        float danger = 1 - health / (m.lowHealthAt.get() + 1f);
+        float pulse = 0.55f + 0.45f * (float) Math.sin(System.currentTimeMillis() / (260.0 - 120 * danger));
+        int alpha = (int) (110 * (0.5f + 0.5f * danger) * pulse);
+        int w = g.guiWidth(), h = g.guiHeight(), size = Math.max(24, Math.min(w, h) / 7);
+        for (int i = 0; i < size; i++) {
+            int a = alpha * (size - i) / size;
+            if (a <= 0) continue;
+            int color = (a << 24) | 0xD01020;
+            g.fill(0, i, w, i + 1, color);
+            g.fill(0, h - i - 1, w, h - i, color);
+            g.fill(i, size, i + 1, h - size, color);
+            g.fill(w - i - 1, size, w - i, h - size, color);
+        }
+    }
+
+    /** Counts of the items Item Counter looks for, in the order it shows them. */
+    static String itemCounts(Minecraft client) {
+        ModuleManager m = NicoClientMod.MODULES;
+        int totems = 0, pearls = 0, gapples = 0, xp = 0, blocks = 0;
+        var inventory = client.player.getInventory();
+        for (int i = 0; i < inventory.getContainerSize(); i++) {
+            ItemStack stack = inventory.getItem(i);
+            if (stack.isEmpty()) continue;
+            if (stack.is(Items.TOTEM_OF_UNDYING)) totems += stack.getCount();
+            else if (stack.is(Items.ENDER_PEARL)) pearls += stack.getCount();
+            else if (stack.is(Items.GOLDEN_APPLE) || stack.is(Items.ENCHANTED_GOLDEN_APPLE)) gapples += stack.getCount();
+            else if (stack.is(Items.EXPERIENCE_BOTTLE)) xp += stack.getCount();
+            else if (stack.getItem() instanceof net.minecraft.world.item.BlockItem) blocks += stack.getCount();
+        }
+        StringBuilder text = new StringBuilder();
+        if (m.itemTotems.on() && totems > 0) text.append("Totems ").append(totems).append("   ");
+        if (m.itemPearls.on() && pearls > 0) text.append("Pearls ").append(pearls).append("   ");
+        if (m.itemGapples.on() && gapples > 0) text.append("Gapples ").append(gapples).append("   ");
+        if (m.itemXp.on() && xp > 0) text.append("XP ").append(xp).append("   ");
+        if (m.itemBlocks.on() && blocks > 0) text.append("Blocks ").append(blocks).append("   ");
+        return text.toString().trim();
+    }
+
     /** Modules without anything to show stay hidden instead of drawing an empty box. */
     public static boolean hasContent(ModuleManager.HudModule module) {
         Minecraft client = Minecraft.getInstance();
@@ -119,6 +165,7 @@ public final class HudRenderer {
         if (module == m.potions) return !client.player.getActiveEffects().isEmpty();
         if (module == m.pickups) return Pickups.visible();
         if (module == m.target) return Combat.target(client) != null;
+        if (module == m.itemCounter) return !itemCounts(client).isEmpty();
         if (module == m.arrows) {
             if (m.arrowsAlways.on()) return true;
             ItemStack hand = client.player.getMainHandItem(), off = client.player.getOffhandItem();
@@ -179,6 +226,7 @@ public final class HudRenderer {
             for (int i = 0; i < inventory.getContainerSize(); i++) if (inventory.getItem(i).is(ItemTags.ARROWS)) count += inventory.getItem(i).getCount();
             return count + (count == 1 ? " arrow" : " arrows");
         }
+        if (module == m.itemCounter) return itemCounts(client);
         if (module == m.coords) {
             BlockPos pos = client.player.blockPosition();
             return pos.getX() + (m.coordsY.on() ? " " + pos.getY() : "") + " " + pos.getZ();

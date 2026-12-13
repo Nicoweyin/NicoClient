@@ -24,15 +24,16 @@ function showPage(page) {
   window.scrollTo(0, 0);
   if (page === 'mods') void openModsPage();
   if (page === 'instances') void refreshInstances();
+  if (page === 'screenshots') void refreshShots();
   if (page === 'home') { void refreshStatus(); void refreshSettings(); void refreshProfiles(); void renderHomeLook(); void refreshInstances(); }
   if (page === 'cosmetics') void openCosmeticsPage();
   if (page === 'settings') void refreshSettings();
 }
 document.querySelectorAll('.nav').forEach((button) => button.addEventListener('click', () => showPage(button.dataset.page)));
-// Ctrl+1 to Ctrl+5 switch pages; / jumps to the mod search.
+// Ctrl+1 to Ctrl+6 switch pages; / jumps to the mod search.
 document.addEventListener('keydown', event => {
-  const pages = ['home', 'instances', 'mods', 'cosmetics', 'settings'];
-  if (event.ctrlKey && !event.shiftKey && !event.altKey && /^[1-5]$/.test(event.key)) { event.preventDefault(); showPage(pages[Number(event.key) - 1]); return; }
+  const pages = ['home', 'instances', 'mods', 'screenshots', 'cosmetics', 'settings'];
+  if (event.ctrlKey && !event.shiftKey && !event.altKey && /^[1-6]$/.test(event.key)) { event.preventDefault(); showPage(pages[Number(event.key) - 1]); return; }
   const typing = /^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement?.tagName || '');
   if (event.key === '/' && !typing) { event.preventDefault(); showPage('mods'); showTab('mods'); document.getElementById('mod-query').focus(); }
 });
@@ -263,7 +264,22 @@ window.nicoClient.onModsProgress(({ name, percent }) => {
   modProgress.value = percent;
   modStatus.textContent = `${name} · ${Math.round(percent)}%`;
 });
-let modUpdateChecks = [];
+let modUpdateChecks = [], modUpdateAll = [];
+document.getElementById('update-all-mods').addEventListener('click', async event => {
+  const pending = modUpdateAll.map(item => item()).filter(Boolean);
+  if (!pending.length) return;
+  event.target.disabled = true; modProgress.hidden = false;
+  const failed = [];
+  for (const [index, mod] of pending.entries()) {
+    modStatus.textContent = `Updating ${mod.title} (${index + 1} of ${pending.length})…`;
+    try { await window.nicoClient.updateMod(mod.name); } catch (error) { failed.push(`${mod.title}: ${friendlyError(error, 'failed')}`); }
+  }
+  modProgress.hidden = true; event.target.disabled = false;
+  modStatus.textContent = `${pending.length - failed.length} of ${pending.length} mods updated. Restart Minecraft to load them.${failed.length ? ` ${failed.join('; ')}` : ''}`;
+  toast(failed.length ? `${failed.length} update${failed.length === 1 ? '' : 's'} failed` : 'All mods updated', failed.length ? 'bad' : 'good');
+  await refreshMods();
+  void Promise.all(modUpdateChecks.map(check => check().catch(() => undefined)));
+});
 document.getElementById('check-all-mods').addEventListener('click', async event => {
   event.target.disabled = true;
   modStatus.textContent = 'Checking installed mods for updates…';
@@ -271,6 +287,7 @@ document.getElementById('check-all-mods').addEventListener('click', async event 
   const available = results.filter(result => result?.status === 'available').length;
   const failed = results.filter(result => !result).length;
   modStatus.textContent = `${available ? `${available} update${available === 1 ? '' : 's'} available.` : 'No updates found.'}${failed ? ` ${failed} could not be checked.` : ''}`;
+  document.getElementById('update-all-mods').hidden = !available;
   event.target.disabled = false;
 });
 // "entityculling-fabric-1.11.3-mc1.21.11.jar" reads better as a name and a version.
@@ -285,7 +302,8 @@ function describeMod(file) {
 }
 async function refreshMods() {
   const container = document.getElementById('installed-mods');
-  modUpdateChecks = [];
+  modUpdateChecks = []; modUpdateAll = [];
+  document.getElementById('update-all-mods').hidden = true;
   try {
     const mods = await window.nicoClient.listMods();
     document.getElementById('tile-mods').textContent = String(mods.filter(mod => mod.enabled).length);
@@ -321,8 +339,10 @@ async function refreshMods() {
       modUpdateChecks.push(async () => {
         const result = await window.nicoClient.checkModUpdate(mod.name);
         update.hidden = result.status !== 'available';
+        if (result.status === 'available') document.getElementById('update-all-mods').hidden = false;
         return result;
       });
+      modUpdateAll.push(() => (update.hidden || update.disabled ? null : { name: mod.name, title: about.title }));
       if (about.required) {
         const pill = document.createElement('span'); pill.className = 'pill'; pill.textContent = 'Required'; actions.append(pill);
       } else {
@@ -478,7 +498,10 @@ document.getElementById('open-game').addEventListener('click', async () => {
   window.addEventListener('drop', async event => {
     if (!hasFiles(event)) return;
     event.preventDefault(); depth = 0; zone.hidden = true;
-    const files = [...event.dataTransfer.files];
+    const all = [...event.dataTransfer.files];
+    const packs = all.filter(file => /\.mrpack$/i.test(file.name));
+    for (const pack of packs) await importModpackFile(() => window.nicoClient.importModpack(pack), pack.name);
+    const files = all.filter(file => !/\.mrpack$/i.test(file.name));
     if (!files.length) return;
     try {
       const result = await window.nicoClient.addModFiles(files);
@@ -540,7 +563,7 @@ function instanceCard(instance, compact) {
   const body = document.createElement('div'); body.className = 'instance-body';
   const title = document.createElement('h3'); title.textContent = instance.name;
   const meta = document.createElement('small');
-  meta.textContent = compact ? playedText(instance) : `Fabric ${instance.loaderVersion} · ${instance.mods} mod${instance.mods === 1 ? '' : 's'}${instance.packs ? ` · ${instance.packs} pack${instance.packs === 1 ? '' : 's'}` : ''}${instance.shaders ? ` · ${instance.shaders} shader${instance.shaders === 1 ? '' : 's'}` : ''}`;
+  meta.textContent = compact ? playedText(instance) : `Fabric ${instance.loaderVersion} · ${instance.mods} mod${instance.mods === 1 ? '' : 's'}${instance.packs ? ` · ${instance.packs} pack${instance.packs === 1 ? '' : 's'}` : ''}${instance.shaders ? ` · ${instance.shaders} shader${instance.shaders === 1 ? '' : 's'}` : ''}${instance.memory ? ` · ${instance.memory} GB` : ''}`;
   body.append(title, meta);
   if (!compact) { const played = document.createElement('small'); played.className = 'played'; played.textContent = playedText(instance); body.append(played); }
   const actions = document.createElement('div'); actions.className = 'instance-actions';
@@ -589,7 +612,21 @@ document.getElementById('new-instance').addEventListener('click', () => openInst
 
 // Create and rename dialog
 const dialog = document.getElementById('instance-dialog');
-let dialogEditing = null, dialogColor = 1;
+let dialogEditing = null, dialogColor = 1, dialogMemory = 0, systemMemory = 0;
+async function renderDialogMemory() {
+  if (!systemMemory) systemMemory = await window.nicoClient.systemMemory().catch(() => 16);
+  const box = document.getElementById('instance-memory');
+  // Leave at least 2 GB for Windows and the launcher.
+  const choices = [0, 2, 3, 4, 6, 8, 12, 16].filter(gb => gb === 0 || gb <= systemMemory - 2 || gb === dialogMemory);
+  box.replaceChildren(...choices.map(gb => {
+    const option = document.createElement('button'); option.type = 'button'; option.setAttribute('role', 'radio');
+    option.textContent = gb ? `${gb} GB` : 'Auto';
+    option.setAttribute('aria-checked', String(gb === dialogMemory));
+    option.addEventListener('click', () => { dialogMemory = gb; void renderDialogMemory(); });
+    return option;
+  }));
+  document.getElementById('memory-hint').textContent = `Auto lets the Minecraft Launcher decide (2 GB). Big modpacks and shaders like 4 to 8 GB. This PC has ${systemMemory} GB.`;
+}
 function renderDialogColors() {
   const box = document.getElementById('instance-colors');
   if (!box.childElementCount) INSTANCE_COLORS.forEach((hex, index) => {
@@ -603,6 +640,8 @@ function renderDialogColors() {
 async function openInstanceDialog(instance) {
   dialogEditing = instance || null;
   dialogColor = instance ? instance.color : (instancesState.instances.length % INSTANCE_COLORS.length);
+  dialogMemory = instance?.memory || 0;
+  void renderDialogMemory();
   document.getElementById('dialog-eyebrow').textContent = instance ? 'EDIT INSTANCE' : 'NEW INSTANCE';
   document.getElementById('dialog-title').textContent = instance ? instance.name : 'Create an instance';
   document.getElementById('dialog-save').textContent = instance ? 'Save' : 'Create';
@@ -638,13 +677,14 @@ document.getElementById('instance-form').addEventListener('submit', async event 
   save.disabled = true; status.textContent = dialogEditing ? 'Saving…' : 'Creating the instance…';
   try {
     if (dialogEditing) {
-      await window.nicoClient.editInstance(dialogEditing.id, { name, color: dialogColor });
+      await window.nicoClient.editInstance(dialogEditing.id, { name, color: dialogColor, memory: dialogMemory });
       toast('Instance saved');
       dialog.close(); await refreshInstances();
     } else {
       const game = document.getElementById('instance-version').value;
       if (!game) throw new Error('Choose a Minecraft version.');
-      const instance = await window.nicoClient.createInstance({ name, game, color: dialogColor });
+      let instance = await window.nicoClient.createInstance({ name, game, color: dialogColor });
+      if (dialogMemory) instance = await window.nicoClient.editInstance(instance.id, { memory: dialogMemory });
       toast(`${instance.name} created`);
       dialog.close();
       modsPageOpened = false;
@@ -677,6 +717,11 @@ menu.addEventListener('click', async event => {
   menu.hidden = true;
   if (!action || !instance) return;
   if (action === 'rename') void openInstanceDialog(instance);
+  if (action === 'duplicate') {
+    toast(`Copying ${instance.name}…`);
+    try { const copy = await window.nicoClient.duplicateInstance(instance.id); toast(`${copy.name} created`); await afterInstanceChange(); }
+    catch (error) { toast(friendlyError(error, 'Could not copy the instance.'), 'bad'); }
+  }
   if (action === 'folder') { try { await window.nicoClient.openGameFolder(instance.id); } catch { toast('Could not open the folder', 'bad'); } }
   if (action === 'delete') {
     if (!confirm(`Delete ${instance.name}? Its folder with mods, packs and worlds goes to the Recycle Bin.`)) return;
@@ -695,6 +740,7 @@ function showTab(tab) {
   packKindShown = panel === 'packs' ? tab : '';
   if (packKindShown) { document.getElementById('pack-query').value = ''; void refreshPacks(); void runPackSearch(); }
   if (tab === 'bundles') void renderBundles();
+  if (tab === 'modpacks' && !document.getElementById('modpack-results').childElementCount) void runModpackSearch();
 }
 document.querySelectorAll('.tab').forEach(button => button.addEventListener('click', () => showTab(button.dataset.tab)));
 
@@ -820,3 +866,140 @@ let packTimer;
 document.getElementById('pack-query').addEventListener('input', () => { clearTimeout(packTimer); packTimer = setTimeout(runPackSearch, 300); });
 document.getElementById('pack-search-form').addEventListener('submit', event => { event.preventDefault(); clearTimeout(packTimer); void runPackSearch(); });
 document.getElementById('open-packs').addEventListener('click', async () => { try { await window.nicoClient.openPackFolder(packKindShown); } catch { toast('Could not open the folder', 'bad'); } });
+
+
+// ---- Modpacks
+async function afterInstanceChange() {
+  modsPageOpened = false;
+  await refreshInstances();
+  await Promise.all([refreshSettings(), refreshProfiles(), refreshMods(), refreshStatus()]);
+}
+let modpackBusy = false;
+async function importModpackFile(run, label) {
+  if (modpackBusy) { toast('A modpack is already being installed', 'bad'); return; }
+  modpackBusy = true;
+  showPage('mods'); showTab('modpacks');
+  document.querySelectorAll('#modpack-results button, #import-modpack').forEach(element => { element.disabled = true; });
+  modProgress.hidden = false; modStatus.textContent = `Installing ${label}…`;
+  try {
+    const instance = await run();
+    if (!instance) { modStatus.textContent = ''; return; }
+    toast(`${instance.name} is ready`);
+    await afterInstanceChange();
+    modStatus.textContent = `${instance.name} (${instance.game}) is installed as a new instance and selected. Press Play to start it.`;
+  } catch (error) { modStatus.textContent = friendlyError(error, 'The modpack could not be installed.'); toast(modStatus.textContent, 'bad'); }
+  finally {
+    modpackBusy = false; modProgress.hidden = true;
+    document.querySelectorAll('#modpack-results button, #import-modpack').forEach(element => { element.disabled = false; });
+  }
+}
+document.getElementById('import-modpack').addEventListener('click', () => importModpackFile(() => window.nicoClient.pickModpack(), 'the modpack'));
+let modpackSearchNumber = 0;
+async function runModpackSearch() {
+  const number = ++modpackSearchNumber;
+  const query = document.getElementById('modpack-query').value.trim();
+  const results = document.getElementById('modpack-results');
+  results.replaceChildren(...Array.from({ length: 6 }, () => { const card = document.createElement('div'); card.className = 'mod-card skeleton'; return card; }));
+  try {
+    const packs = await window.nicoClient.searchModpacks(query);
+    if (number !== modpackSearchNumber) return;
+    results.replaceChildren(...packs.map(pack => {
+      const card = document.createElement('article'); card.className = 'mod-card';
+      const image = document.createElement('img'); image.alt = ''; if (pack.icon) image.src = pack.icon;
+      const title = document.createElement('h3'); title.textContent = pack.title;
+      const downloads = document.createElement('small'); downloads.textContent = `${Number(pack.downloads).toLocaleString()} downloads${pack.versions.length ? ` · up to ${pack.versions[0]}` : ''}`;
+      const description = document.createElement('p'); description.textContent = pack.description;
+      const install = document.createElement('button'); install.className = 'secondary'; install.textContent = 'Install as instance';
+      install.disabled = modpackBusy;
+      install.addEventListener('click', () => importModpackFile(() => window.nicoClient.installModpack(pack.id), pack.title));
+      card.append(image, title, downloads, description, install);
+      return card;
+    }));
+    if (!packs.length) results.textContent = 'No Fabric modpacks found.';
+  } catch { if (number === modpackSearchNumber) { results.replaceChildren(); modStatus.textContent = 'Could not reach Modrinth. Check your connection and try again.'; } }
+}
+let modpackTimer;
+document.getElementById('modpack-query').addEventListener('input', () => { clearTimeout(modpackTimer); modpackTimer = setTimeout(runModpackSearch, 300); });
+document.getElementById('modpack-search-form').addEventListener('submit', event => { event.preventDefault(); clearTimeout(modpackTimer); void runModpackSearch(); });
+
+
+// ---- Screenshots
+let shots = [], shotFilter = '', shotShown = -1;
+const shotStatus = document.getElementById('shot-status');
+function visibleShots() { return shotFilter ? shots.filter(shot => shot.instance === shotFilter) : shots; }
+function shotInstanceName(id) { return instancesState.instances.find(item => item.id === id)?.name || 'Instance'; }
+async function refreshShots() {
+  try { shots = await window.nicoClient.screenshots(); } catch { shotStatus.textContent = 'Could not read the screenshot folders.'; return; }
+  if (shotFilter && !shots.some(shot => shot.instance === shotFilter)) shotFilter = '';
+  const filter = document.getElementById('shot-filter');
+  const ids = [...new Set(shots.map(shot => shot.instance))];
+  filter.replaceChildren(...[['', 'All'], ...ids.map(id => [id, shotInstanceName(id)])].map(([id, label]) => {
+    const chip = document.createElement('button'); chip.className = `chip${id === shotFilter ? ' active' : ''}`;
+    chip.textContent = `${label} · ${id ? shots.filter(shot => shot.instance === id).length : shots.length}`;
+    chip.addEventListener('click', () => { shotFilter = id; void refreshShots(); });
+    return chip;
+  }));
+  filter.hidden = ids.length < 2;
+  renderShots();
+}
+// Thumbnails load as they scroll into view.
+const thumbObserver = new IntersectionObserver(entries => {
+  for (const entry of entries) {
+    if (!entry.isIntersecting) continue;
+    const image = entry.target; thumbObserver.unobserve(image);
+    window.nicoClient.screenshotImage(image.dataset.instance, image.dataset.name).then(url => { image.src = url; image.classList.add('loaded'); }).catch(() => image.classList.add('broken'));
+  }
+}, { rootMargin: '300px' });
+function shotDate(time) { return new Date(time).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' }); }
+function renderShots() {
+  const grid = document.getElementById('shot-grid');
+  const list = visibleShots();
+  shotStatus.textContent = list.length ? `${list.length} screenshot${list.length === 1 ? '' : 's'}` : 'No screenshots yet. Press F2 in the game to take one.';
+  grid.replaceChildren(...list.map((shot, index) => {
+    const card = document.createElement('button'); card.className = 'shot-card';
+    const image = document.createElement('img'); image.alt = shot.name; image.dataset.instance = shot.instance; image.dataset.name = shot.name;
+    const caption = document.createElement('span');
+    const when = document.createElement('strong'); when.textContent = shotDate(shot.time);
+    const where = document.createElement('small'); where.textContent = shotInstanceName(shot.instance);
+    caption.append(when, where);
+    card.append(image, caption);
+    card.addEventListener('click', () => openShot(index));
+    thumbObserver.observe(image);
+    return card;
+  }));
+}
+const shotDialog = document.getElementById('shot-dialog');
+async function openShot(index) {
+  const list = visibleShots();
+  if (!list.length) { shotDialog.close(); return; }
+  shotShown = (index + list.length) % list.length;
+  const shot = list[shotShown];
+  document.getElementById('shot-title').textContent = shotDate(shot.time);
+  document.getElementById('shot-meta').textContent = `${shotInstanceName(shot.instance)} · ${shot.name} · ${(shot.size / 1048576).toFixed(1)} MB`;
+  const large = document.getElementById('shot-large');
+  large.classList.remove('loaded');
+  if (!shotDialog.open) shotDialog.showModal();
+  try { const url = await window.nicoClient.screenshotImage(shot.instance, shot.name, true); if (visibleShots()[shotShown] === shot) { large.src = url; large.classList.add('loaded'); } }
+  catch (error) { toast(friendlyError(error, 'Could not open the screenshot.'), 'bad'); }
+}
+function currentShot() { return visibleShots()[shotShown]; }
+document.getElementById('shot-prev').addEventListener('click', () => openShot(shotShown - 1));
+document.getElementById('shot-next').addEventListener('click', () => openShot(shotShown + 1));
+document.getElementById('shot-close').addEventListener('click', () => shotDialog.close());
+shotDialog.addEventListener('keydown', event => { if (event.key === 'ArrowLeft') void openShot(shotShown - 1); if (event.key === 'ArrowRight') void openShot(shotShown + 1); });
+shotDialog.addEventListener('click', event => { if (event.target === shotDialog) shotDialog.close(); });
+document.getElementById('shot-copy').addEventListener('click', async () => {
+  const shot = currentShot(); if (!shot) return;
+  try { await window.nicoClient.copyScreenshot(shot.instance, shot.name); toast('Copied. Paste it anywhere with Ctrl+V'); } catch (error) { toast(friendlyError(error, 'Could not copy.'), 'bad'); }
+});
+document.getElementById('shot-show').addEventListener('click', () => { const shot = currentShot(); if (shot) window.nicoClient.showScreenshot(shot.instance, shot.name).catch(() => toast('Could not open the folder', 'bad')); });
+document.getElementById('shot-delete').addEventListener('click', async () => {
+  const shot = currentShot(); if (!shot || !confirm('Move this screenshot to the Recycle Bin?')) return;
+  try {
+    await window.nicoClient.deleteScreenshot(shot.instance, shot.name);
+    toast('Moved to the Recycle Bin');
+    shots = shots.filter(item => item !== shot);
+    renderShots();
+    if (visibleShots().length) void openShot(shotShown); else shotDialog.close();
+  } catch (error) { toast(friendlyError(error, 'Could not delete it.'), 'bad'); }
+});

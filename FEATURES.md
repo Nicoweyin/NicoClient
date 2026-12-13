@@ -41,12 +41,12 @@ The separate Fabric project has the HUD modules marked below, Zoom, Low Fire, Fu
 30. [x] Tool protection, stops mining at a chosen durability left (refusal and release checked in client test)
 31. [x] Toggle sprint, through Minecraft's own option (option change checked in client test)
 32. [ ] Screenshot shortcut
-33. [ ] Screenshot notification
+33. [x] Screenshot notification: a card when a screenshot is saved (game test with F2)
 34. [x] Chat timestamps (client test)
 35. [x] Chat history extension, 500 to 5000 messages (stored count checked in client test)
 36. [x] Waypoint management: save where you stand or mark the looked-at block (colored box), name, recolor, hide and delete in a waypoint screen; markers with distance in the world (client test with real typing and clicks)
 37. [x] Copy Coordinates (key press and clipboard checked in client test)
-38. [ ] Inventory search
+38. [x] Inventory search: a box above inventories and chests dims slots that do not match; Ctrl+F jumps into it, Escape leaves it (game test with real clicks and typing)
 39. [x] Item pickup notifications as a movable HUD module (client test with /give; picking items off the ground not exercised)
 40. [x] Sound volume shortcut: Quiet Mode turns all game sounds down to 0 to 50% and can have a toggle key (volume math checked in client test; not listened to)
 
@@ -83,3 +83,12 @@ The separate Fabric project has the HUD modules marked below, Zoom, Low Fire, Fu
 - [x] Mod bundles: Performance, Shaders & Graphics, PvP, Survival QoL and Atmosphere install with one click; mods without a build for the instance's version are skipped and listed (unit test; Performance bundle really installed into a 1.20.1 instance with its dependencies).
 - [x] Resource packs and Iris shaders from Modrinth with hash-checked downloads, plus a hint to install Iris (a resource pack really installed into a test instance).
 - [x] New launcher layout: Instances page with banner cards, "Jump back in" on Home, an instance switcher in the sidebar, and a tabbed Browse page (screenshots reviewed). PLAY through a non-main instance was not tried with the real official launcher.
+- [x] Modpacks: browse Fabric modpacks on Modrinth and install one as a new instance, or import a .mrpack file (button or drag and drop). Files are checked against their SHA-512, only come from the hosts the format allows, and cannot be written outside the instance; Forge, NeoForge and Quilt packs are refused with a message (unit tests; Fabulously Optimized really installed with 49 mods).
+- [x] Duplicate an instance (mods, config, packs and worlds), and Update all for the installed mods (duplicate checked in the running launcher).
+- [x] RAM per instance (Auto, 2 to 16 GB, limited by the PC's memory): PLAY writes only the -Xmx part of the profile's Java arguments in the official launcher and keeps any other arguments (unit tests; dialog checked in the running launcher).
+- [x] Screenshots page: all screenshots of every instance, newest first, filter by instance, a large view with arrow keys, copy to clipboard, show in folder and delete to the Recycle Bin (unit tests; gallery, large view and copy checked in the running launcher).
+- [x] Zoom: scroll while holding the zoom key to zoom further in or out; the hotbar slot stays (game test).
+- [x] Compact Chat: the same message in a row stacks as one line with (x2), (x3); a message in between starts a new count (game test).
+- [x] Scoreboard module: hides the red score numbers, or the whole sidebar (game test screenshot).
+- [x] Item Counter HUD: totems, ender pearls, golden apples, XP bottles and blocks you carry, each can be turned off (game test).
+- [x] Low Health Warning: a pulsing red glow at the screen edges at 2, 3 or 4 hearts, stronger the lower you are (game test screenshot).

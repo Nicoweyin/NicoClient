@@ -68,7 +68,13 @@ public final class ModuleManager {
         Map.entry("target", "Health and distance of who you fight"),
         Map.entry("armorwarn", "Warns before armor or tools break"),
         Map.entry("tabping", "Ping in milliseconds in the player list"),
-        Map.entry("nopumpkin", "Clear view with a pumpkin on your head"));
+        Map.entry("nopumpkin", "Clear view with a pumpkin on your head"),
+        Map.entry("invsearch", "A search box above inventories and chests"),
+        Map.entry("screenshots", "A notification when a screenshot is saved"),
+        Map.entry("compactchat", "Repeated chat messages stack as (x2), (x3)"),
+        Map.entry("scoreboard", "Hide the red numbers or the whole scoreboard"),
+        Map.entry("itemcount", "Totems, pearls, golden apples and more you carry"),
+        Map.entry("lowhealth", "A red glow at the screen edges when health is low"));
 
     /** One configurable value of a module, shown as switch or segmented choice. */
     public static final class Setting {
@@ -154,6 +160,7 @@ public final class ModuleManager {
     public final HudModule food = new HudModule("food", "Food & Saturation", false, 5, FIRST_ROW + ROW * 5, 15);
     public final HudModule arrows = new HudModule("arrows", "Arrow Counter", false, 5, FIRST_ROW + ROW * 6, 15);
     public final HudModule target = new HudModule("target", "Target HUD", false, THIRD_COLUMN, 5 + ROW * 11, 32);
+    public final HudModule itemCounter = new HudModule("itemcount", "Item Counter", false, THIRD_COLUMN, 5 + ROW * 9, 15);
     public final Module zoom = new Module("zoom", "Zoom", "Visuals", true);
     public final Module crosshair = new Module("crosshair", "Custom Crosshair", "Visuals");
     public final Module lowFire = new Module("lowfire", "Low Fire", "Visuals");
@@ -186,9 +193,23 @@ public final class ModuleManager {
     public final Module chatTime = new Module("chattime", "Chat Timestamps", "Utility");
     public final Module particles = new Module("particles", "Reduced Particles", "Performance");
     public final Module dynamicFps = new Module("dynamicfps", "Dynamic FPS", "Performance");
+    public final Module inventorySearch = new Module("invsearch", "Inventory Search", "Utility", true);
+    public final Module screenshotToast = new Module("screenshots", "Screenshot Toasts", "Utility", true);
+    public final Module compactChat = new Module("compactchat", "Compact Chat", "Utility", true);
+    public final Module scoreboard = new Module("scoreboard", "Scoreboard", "Visuals");
+    public final Module lowHealth = new Module("lowhealth", "Low Health Warning", "Visuals");
 
     public final Setting zoomFactor = zoom.choice("factor", "Zoom factor", 4, new String[] {"2x", "4x", "8x"}, 2, 4, 8);
     public final Setting zoomSmooth = zoom.toggle("smooth", "Smooth zoom", true);
+    public final Setting zoomScroll = zoom.toggle("scroll", "Scroll to zoom further", true);
+    public final Setting scoreNumbers = scoreboard.toggle("numbers", "Hide red numbers", true);
+    public final Setting scoreHide = scoreboard.toggle("hide", "Hide the scoreboard", false);
+    public final Setting lowHealthAt = lowHealth.choice("at", "Warn at", 6, new String[] {"2 hearts", "3 hearts", "4 hearts"}, 4, 6, 8);
+    public final Setting itemTotems = itemCounter.toggle("totems", "Totems", true);
+    public final Setting itemPearls = itemCounter.toggle("pearls", "Ender pearls", true);
+    public final Setting itemGapples = itemCounter.toggle("gapples", "Golden apples", true);
+    public final Setting itemXp = itemCounter.toggle("xp", "Bottles o' enchanting", false);
+    public final Setting itemBlocks = itemCounter.toggle("blocks", "Blocks", false);
     public final Setting brightness = fullbright.choice("brightness", "Brightness", 100, new String[] {"60%", "80%", "100%"}, 60, 80, 100);
     public final Setting trajectoryMarker = trajectories.toggle("marker", "Impact marker", true);
     public final Setting trajectoryBlock = trajectories.toggle("hitblock", "Glow on the block it hits", true);
@@ -254,8 +275,8 @@ public final class ModuleManager {
 
     /** False until the first-run hint about the menu key has been shown. */
     public boolean welcomed;
-    public final List<HudModule> hudModules = List.of(fps, keys, cps, coords, direction, speed, biome, ping, clock, session, armor, held, day, light, memory, server, potions, pickups, reach, combo, food, arrows, target);
-    public final List<Module> modules = Stream.concat(hudModules.stream(), Stream.<Module>of(zoom, crosshair, lowFire, fullbright, trajectories, noFog, noWeather, customTime, noVignette, noHurtCam, blockOutline, staticFov, clearWater, hitColor, freelook, noPumpkin, tabPing, toggleSprint, toggleSneak, autoSprint, copyCoords, toolProtect, deathPos, chatTime, chatHistory, quietMode, autoReconnect, waypoints, armorWarning, particles, dynamicFps, entityDistance)).toList();
+    public final List<HudModule> hudModules = List.of(fps, keys, cps, coords, direction, speed, biome, ping, clock, session, armor, held, day, light, memory, server, potions, pickups, reach, combo, food, arrows, target, itemCounter);
+    public final List<Module> modules = Stream.concat(hudModules.stream(), Stream.<Module>of(zoom, crosshair, lowFire, fullbright, trajectories, noFog, noWeather, customTime, noVignette, noHurtCam, blockOutline, staticFov, clearWater, hitColor, freelook, noPumpkin, tabPing, toggleSprint, toggleSneak, autoSprint, copyCoords, toolProtect, deathPos, chatTime, chatHistory, quietMode, autoReconnect, waypoints, armorWarning, inventorySearch, screenshotToast, compactChat, scoreboard, lowHealth, particles, dynamicFps, entityDistance)).toList();
     /** Modules many public servers do not allow; Server-safe mode pauses them there. */
     public final List<Module> serverRestricted = List.of(freelook, trajectories);
     private final Path path = FabricLoader.getInstance().getConfigDir().resolve("nicoclient.properties");

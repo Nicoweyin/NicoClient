@@ -113,3 +113,33 @@ test('a bundle installs what exists for the version and reports the rest', () =>
     await assert.rejects(installBundle(dir, 'nope', '1.20.1', () => {}), /Unknown bundle/);
   } finally { global.fetch = original; }
 }));
+
+test('RAM changes only -Xmx and keeps the player\'s own Java arguments', () => {
+  const { withMemory } = require('../dist/official-profile.js');
+  assert.equal(withMemory(undefined, 0), undefined);
+  assert.match(withMemory(undefined, 4), /^-Xmx4G -XX:\+UnlockExperimentalVMOptions/);
+  assert.equal(withMemory('-Xmx2G -Dfoo=1', 6), '-Xmx6G -Dfoo=1');
+  assert.equal(withMemory('-Xmx2G -Dfoo=1', 0), '-Dfoo=1');
+  assert.equal(withMemory('-Xmx8G', 0), undefined);
+  assert.throws(() => withMemory('', 999), /memory/);
+});
+
+test('instance memory is stored, validated and cleared', () => withDir(async root => {
+  assert.equal((await editInstance(root, 'main', { memory: 6 })).memory, 6);
+  assert.equal((await getInstance(root, 'main')).memory, 6);
+  await assert.rejects(editInstance(root, 'main', { memory: 5 }), /memory/);
+  assert.equal((await editInstance(root, 'main', { memory: 0 })).memory, undefined);
+}));
+
+test('the screenshot gallery lists PNGs newest first and refuses unsafe names', () => withDir(async root => {
+  const { listShots, shotPath } = require('../dist/screenshots.js');
+  const a = path.join(root, 'a'), b = path.join(root, 'b');
+  await fs.mkdir(a); await fs.mkdir(b);
+  await fs.writeFile(path.join(a, 'old.png'), 'x'); await fs.utimes(path.join(a, 'old.png'), 1000, 1000);
+  await fs.writeFile(path.join(b, 'new.png'), 'y'); await fs.writeFile(path.join(b, 'notes.txt'), 'z');
+  const list = await listShots([{ instance: 'main', folder: a }, { instance: 'x', folder: b }, { instance: 'gone', folder: path.join(root, 'none') }]);
+  assert.deepEqual(list.map(shot => shot.name), ['new.png', 'old.png']);
+  assert.equal(await shotPath(a, 'old.png'), path.join(a, 'old.png'));
+  for (const bad of ['../a/old.png', 'x\\old.png', 'old.jpg', '.hidden.png']) await assert.rejects(shotPath(a, bad), /Invalid/);
+  await assert.rejects(shotPath(a, 'missing.png'));
+}));

@@ -1,13 +1,16 @@
 import { readCosmetics, writeCosmetic, readSettings, writeSetting, listProfiles, applyProfile } from './cosmetics-config';
-import { app, BrowserWindow, dialog, ipcMain, nativeImage, shell } from 'electron';
+import { app, BrowserWindow, clipboard, dialog, ipcMain, nativeImage, shell } from 'electron';
+import { listShots, shotPath } from './screenshots';
 import { existsSync, mkdirSync, watch, type FSWatcher } from 'node:fs';
-import { readdir } from 'node:fs/promises';
+import { cp, readdir, rm } from 'node:fs/promises';
 import path from 'node:path';
+import { totalmem } from 'node:os';
 import { setupUpdater } from './updater';
 import { searchMods, listMods, installMod, changeMod, checkModUpdate, updateMod, installedProjects, searchPacks, listPacks, installPack, installedPackProjects, removePack, type PackKind } from './modrinth';
 import { describeJar, problem, importCandidates, importMods, strayFiles, addModFiles } from './mod-files';
 import { findOfficialLauncher, profileState, setupOfficialProfile, DEFAULT_TARGET, type ProfileTarget } from './official-profile';
-import { readStore, getInstance, createInstance, selectInstance, editInstance, forgetInstance, markPlayed, instanceDirectory, ensureInstanceDirectories, fabricVersions, MAIN_ID, NICO_GAME, type Instance } from './instances';
+import { readStore, getInstance, createInstance, selectInstance, editInstance, forgetInstance, markPlayed, instanceDirectory, ensureInstanceDirectories, fabricVersions, uniqueName, MAIN_ID, NICO_GAME, type Instance } from './instances';
+import { readPack, installPackInto, searchModpacks, downloadModpack } from './modpacks';
 import { BUNDLES, installBundle } from './bundles';
 import { spawn } from 'node:child_process';
 
@@ -36,7 +39,7 @@ function profileIcon(): string | undefined {
 
 /** The official-launcher profile for an instance. The main instance keeps its original profile. */
 function profileTarget(instance: Instance): ProfileTarget {
-  return instance.id === MAIN_ID ? DEFAULT_TARGET : { name: `NicoClient · ${instance.name}`, game: instance.game, loader: instance.loaderVersion };
+  return instance.id === MAIN_ID ? { ...DEFAULT_TARGET, memory: instance.memory } : { name: `NicoClient · ${instance.name}`, game: instance.game, loader: instance.loaderVersion, memory: instance.memory };
 }
 const hasNicoMod = (instance: Instance) => instance.game === NICO_GAME;
 
@@ -214,7 +217,8 @@ void app.whenReady().then(async () => {
     await watchMods(); broadcast('mods-changed');
     return instance;
   });
-  ipcMain.handle('instances-edit', async (event, id: unknown, edits: any) => { trusted(event); return editInstance(rootDirectory, id, { name: edits?.name, color: edits?.color }); });
+  ipcMain.handle('instances-edit', async (event, id: unknown, edits: any) => { trusted(event); return editInstance(rootDirectory, id, { name: edits?.name, color: edits?.color, memory: edits?.memory }); });
+  ipcMain.handle('system-memory', async event => { trusted(event); return Math.floor(totalmem() / 1024 ** 3); });
   ipcMain.handle('instances-delete', async (event, id: unknown) => {
     trusted(event);
     if (modsBusy) throw new Error('Wait for the current mod operation to finish.');
@@ -223,6 +227,99 @@ void app.whenReady().then(async () => {
     if (existsSync(dir)) await shell.trashItem(dir).catch(() => { throw new Error('The instance was removed from the list, but its folder is in use. Close Minecraft and delete it by hand.'); });
     await watchMods(); broadcast('mods-changed');
   });
+
+  ipcMain.handle('instances-duplicate', async (event, id: unknown) => {
+    trusted(event);
+    return exclusive(async () => {
+      const source = await getInstance(rootDirectory, id);
+      const before = (await getInstance(rootDirectory)).id;
+      const from = await ensureInstanceDirectories(rootDirectory, source);
+      const copy = await createInstance(rootDirectory, { name: await uniqueName(rootDirectory, `${source.name} copy`), game: source.game, loaderVersion: source.loaderVersion, color: source.color });
+      const to = instanceDirectory(rootDirectory, copy);
+      // The main instance folder also holds the other instances; never copy those into the copy.
+      const skip = new Set(['instances', 'instances.json', 'logs', 'crash-reports', '.smoke-test-data'].map(name => path.join(from, name)));
+      try {
+        for (const name of await readdir(from)) {
+          const item = path.join(from, name);
+          if (skip.has(item) || name.startsWith('.') || /\.(?:tmp|lock)$/i.test(name) || (source.id === MAIN_ID && !['mods', 'config', 'resourcepacks', 'shaderpacks', 'saves', 'options.txt', 'servers.dat'].includes(name))) continue;
+          await cp(item, path.join(to, name), { recursive: true, force: true, errorOnExist: false });
+        }
+      } catch (error) {
+        await forgetInstance(rootDirectory, copy.id).catch(() => {}); await rm(to, { recursive: true, force: true }).catch(() => {});
+        await selectInstance(rootDirectory, before).catch(() => {});
+        throw new Error(`Could not copy the instance: ${error instanceof Error ? error.message : 'failed'}. Close Minecraft and try again.`);
+      }
+      await watchMods(); broadcast('mods-changed');
+      return copy;
+    });
+  });
+
+  // ---- Modpacks: each one becomes a new instance.
+  async function modpackInstance(file: string, progress: (name: string, percent: number) => void): Promise<Instance> {
+    const { index } = await readPack(file);
+    const before = (await getInstance(rootDirectory)).id;
+    const instance = await createInstance(rootDirectory, { name: await uniqueName(rootDirectory, index.name), game: index.game, loaderVersion: index.loader, color: Math.floor(Math.random() * 8) });
+    const dir = instanceDirectory(rootDirectory, instance);
+    try { await installPackInto(file, dir, progress); }
+    catch (error) {
+      // The folder was made just now for this pack, so nothing of the player's is lost.
+      await forgetInstance(rootDirectory, instance.id).catch(() => {});
+      await rm(dir, { recursive: true, force: true }).catch(() => {});
+      await selectInstance(rootDirectory, before).catch(() => {});
+      throw error;
+    }
+    await watchMods(); broadcast('mods-changed');
+    return instance;
+  }
+  ipcMain.handle('modpacks-search', async (event, query: string) => { trusted(event); return searchModpacks(query); });
+  ipcMain.handle('modpacks-install', async (event, project: unknown) => {
+    trusted(event);
+    return exclusive(async () => {
+      const downloads = path.join(rootDirectory, '.downloads');
+      const progress = sendProgress(event);
+      const file = await downloadModpack(project, downloads, (name, percent) => progress('Downloading the modpack', percent));
+      try { return await modpackInstance(file, progress); } finally { await rm(file, { force: true }).catch(() => {}); }
+    });
+  });
+  ipcMain.handle('modpacks-import', async (event, file: unknown) => {
+    trusted(event);
+    if (typeof file !== 'string' || !path.isAbsolute(file) || !/\.mrpack$/i.test(file)) throw new Error('Choose a Modrinth modpack (.mrpack).');
+    return exclusive(() => modpackInstance(file, sendProgress(event)));
+  });
+  ipcMain.handle('modpacks-pick', async event => {
+    trusted(event);
+    const window = BrowserWindow.fromWebContents(event.sender)!;
+    const result = await dialog.showOpenDialog(window, { title: 'Import a modpack', filters: [{ name: 'Modrinth modpack', extensions: ['mrpack'] }], properties: ['openFile'] });
+    if (result.canceled || !result.filePaths[0]) return null;
+    return exclusive(() => modpackInstance(result.filePaths[0], sendProgress(event)));
+  });
+
+  // ---- Screenshots of all instances
+  async function shotFolder(id: unknown): Promise<string> {
+    return path.join(instanceDirectory(rootDirectory, await getInstance(rootDirectory, id)), 'screenshots');
+  }
+  ipcMain.handle('screenshots-list', async event => {
+    trusted(event);
+    const { instances } = await readStore(rootDirectory);
+    return listShots(instances.map(instance => ({ instance: instance.id, folder: path.join(instanceDirectory(rootDirectory, instance), 'screenshots') })));
+  });
+  // Pictures go to the page as small JPEG data, so the page never reads files itself.
+  ipcMain.handle('screenshots-image', async (event, id: unknown, name: unknown, large: unknown) => {
+    trusted(event);
+    const image = nativeImage.createFromPath(await shotPath(await shotFolder(id), name));
+    if (image.isEmpty()) throw new Error('The screenshot cannot be read.');
+    const width = large ? 1600 : 420;
+    const sized = image.getSize().width > width ? image.resize({ width, quality: large ? 'best' : 'good' }) : image;
+    return `data:image/jpeg;base64,${sized.toJPEG(large ? 90 : 78).toString('base64')}`;
+  });
+  ipcMain.handle('screenshots-copy', async (event, id: unknown, name: unknown) => {
+    trusted(event);
+    const image = nativeImage.createFromPath(await shotPath(await shotFolder(id), name));
+    if (image.isEmpty()) throw new Error('The screenshot cannot be read.');
+    clipboard.writeImage(image);
+  });
+  ipcMain.handle('screenshots-show', async (event, id: unknown, name: unknown) => { trusted(event); shell.showItemInFolder(await shotPath(await shotFolder(id), name)); });
+  ipcMain.handle('screenshots-delete', async (event, id: unknown, name: unknown) => { trusted(event); await shell.trashItem(await shotPath(await shotFolder(id), name)); });
 
   // ---- Bundles
   ipcMain.handle('bundles-list', async event => { trusted(event); return BUNDLES; });

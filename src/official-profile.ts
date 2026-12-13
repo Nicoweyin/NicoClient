@@ -7,7 +7,16 @@ import { ensureMod } from './modrinth';
 const NAME = 'NicoClient Fabric 1.21.11';
 
 /** Which official-launcher profile an instance uses. The defaults are the original NicoClient profile. */
-export interface ProfileTarget { name: string; game: string; loader: string }
+export interface ProfileTarget { name: string; game: string; loader: string; /** GB of RAM, or 0/undefined to leave the launcher's choice. */ memory?: number }
+const DEFAULT_JAVA_ARGS = '-XX:+UnlockExperimentalVMOptions -XX:+UseG1GC -XX:G1NewSizePercent=20 -XX:G1ReservePercent=20 -XX:MaxGCPauseMillis=50 -XX:G1HeapRegionSize=32M';
+
+/** Sets or removes only the -Xmx part of a profile's Java arguments; anything else the player added stays. */
+export function withMemory(javaArgs: unknown, memory: number | undefined): string | undefined {
+  const rest = (typeof javaArgs === 'string' ? javaArgs : '').split(/\s+/).filter(arg => arg && !/^-Xmx/i.test(arg));
+  if (!memory) return rest.length ? rest.join(' ') : undefined;
+  if (!Number.isInteger(memory) || memory < 1 || memory > 64) throw new Error('Invalid memory setting.');
+  return [`-Xmx${memory}G`, ...(rest.length ? rest : DEFAULT_JAVA_ARGS.split(' '))].join(' ');
+}
 export const DEFAULT_TARGET: ProfileTarget = { name: NAME, game: '1.21.11', loader: '0.20.1' };
 function versionId(target: ProfileTarget): string { return `fabric-loader-${target.loader}-${target.game}`; }
 
@@ -84,8 +93,11 @@ export async function setupOfficialProfile(minecraft: string, game: string, modJ
   // Most recently used profiles come first in the official launcher.
   const now = new Date().toISOString();
   const existing = matches[0];
-  if (existing) { existing.lastUsed = now; existing.name = target.name; existing.lastVersionId = VERSION; if (icon) existing.icon = icon; }
-  else profiles.profiles[randomUUID().replace(/-/g, '')] = { name: target.name, type: 'custom', created: now, lastUsed: now, lastVersionId: VERSION, gameDir: game, ...(icon ? { icon } : {}) };
+  const profile = existing || (profiles.profiles[randomUUID().replace(/-/g, '')] = { name: target.name, type: 'custom', created: now, lastVersionId: VERSION, gameDir: game });
+  profile.lastUsed = now; profile.name = target.name; profile.lastVersionId = VERSION;
+  if (icon) profile.icon = icon;
+  const javaArgs = withMemory(profile.javaArgs, target.memory);
+  if (javaArgs) profile.javaArgs = javaArgs; else delete profile.javaArgs;
   const temp = path.join(minecraft, `.nicoclient-profile-${randomUUID()}.tmp`);
   try {
     await writeFile(temp, JSON.stringify(profiles, null, 2), { flag: 'wx' });

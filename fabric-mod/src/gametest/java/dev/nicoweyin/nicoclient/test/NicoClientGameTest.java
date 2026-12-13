@@ -1,6 +1,7 @@
 package dev.nicoweyin.nicoclient.test;
 
 import dev.nicoweyin.nicoclient.HudEditor;
+import dev.nicoweyin.nicoclient.InventorySearch;
 import dev.nicoweyin.nicoclient.ModuleManager;
 import dev.nicoweyin.nicoclient.ModuleSettingsScreen;
 import dev.nicoweyin.nicoclient.NicoClientMod;
@@ -50,6 +51,113 @@ public final class NicoClientGameTest implements FabricClientGameTest {
             world.getServer().runCommand("gamemode creative @a");
             world.getServer().runCommand("item replace entity @a armor.chest with minecraft:iron_chestplate");
             context.waitTicks(20);
+
+            // Inventory Search: a real click into the box and real typing; "E" typed there must not close the inventory.
+            world.getServer().runCommand("gamemode survival @a");
+            world.getServer().runCommand("item replace entity @a hotbar.0 with minecraft:diamond_sword");
+            world.getServer().runCommand("item replace entity @a hotbar.1 with minecraft:oak_log 12");
+            world.getServer().runCommand("item replace entity @a inventory.0 with minecraft:diamond 5");
+            world.getServer().runCommand("item replace entity @a inventory.1 with minecraft:emerald 3");
+            context.waitTicks(5);
+            context.getInput().pressKey(GLFW.GLFW_KEY_E);
+            context.waitTicks(10);
+            int[] searchBox = context.computeOnClient(client -> {
+                check(client.screen instanceof net.minecraft.client.gui.screens.inventory.InventoryScreen, "E opens the survival inventory");
+                var box = InventorySearch.box(client.screen);
+                check(box != null, "the inventory has a search box");
+                return new int[] {box.getX() + 10, box.getY() + 5};
+            });
+            moveTo(context, searchBox[0], searchBox[1]);
+            context.getInput().pressMouse(GLFW.GLFW_MOUSE_BUTTON_LEFT);
+            context.waitTicks(2);
+            context.getInput().typeChars("diamond e");
+            context.getInput().pressKey(GLFW.GLFW_KEY_BACKSPACE);
+            context.getInput().pressKey(GLFW.GLFW_KEY_BACKSPACE);
+            context.waitTicks(5);
+            context.runOnClient(client -> {
+                check(client.screen instanceof net.minecraft.client.gui.screens.inventory.InventoryScreen, "typing E into the search box keeps the inventory open");
+                check(InventorySearch.query().equals("diamond"), "the search box took the typed text and backspace: " + InventorySearch.query());
+                check(InventorySearch.matches(client.player.getInventory().getItem(0), "diamond") && !InventorySearch.matches(client.player.getInventory().getItem(1), "diamond"), "a diamond sword matches, oak logs do not");
+                check(InventorySearch.matches(client.player.getInventory().getItem(1), "oak log"), "item ids match with spaces");
+            });
+            context.takeScreenshot("nicoclient-0-inventory-search");
+            context.getInput().pressKey(GLFW.GLFW_KEY_ESCAPE);
+            context.waitTicks(2);
+            context.runOnClient(client -> check(client.screen != null, "the first Escape only leaves the search box"));
+            context.getInput().pressKey(GLFW.GLFW_KEY_ESCAPE);
+            context.waitTicks(5);
+            context.runOnClient(client -> { check(client.screen == null, "the second Escape closes the inventory"); InventorySearch.reset(); });
+            world.getServer().runCommand("clear @a minecraft:diamond_sword");
+            world.getServer().runCommand("clear @a minecraft:oak_log");
+            world.getServer().runCommand("clear @a minecraft:diamond");
+            world.getServer().runCommand("clear @a minecraft:emerald");
+            world.getServer().runCommand("gamemode creative @a");
+
+            // Screenshot Toasts: F2 saves a screenshot and a card says so.
+            context.getInput().pressKey(GLFW.GLFW_KEY_F2);
+            for (int i = 0; i < 40 && !context.computeOnClient(client -> Notify.visible().stream().anyMatch(card -> card.title().equals("Screenshot saved"))); i++) context.waitTicks(10);
+            context.runOnClient(client -> check(Notify.visible().stream().anyMatch(card -> card.title().equals("Screenshot saved") && card.detail().endsWith(".png")), "F2 shows a Screenshot saved card"));
+            context.takeScreenshot("nicoclient-0b-screenshot-toast");
+            // The test takes many screenshots of its own; their cards would cover the later pictures.
+            context.runOnClient(client -> m.screenshotToast.enabled = false);
+            context.waitTicks(70);
+
+            // Compact Chat: the same message three times becomes one line with (x3).
+            context.runOnClient(client -> {
+                for (int i = 0; i < 3; i++) client.gui.getChat().addMessage(Component.literal("Same message"));
+                var lines = ((dev.nicoweyin.nicoclient.mixin.ChatComponentAccessor) client.gui.getChat()).nicoclient$allMessages();
+                check(lines.get(0).content().getString().endsWith("Same message (x3)"), "repeated messages stack: " + lines.get(0).content().getString());
+                check(!lines.get(1).content().getString().contains("Same message"), "the earlier copies are gone");
+                client.gui.getChat().addMessage(Component.literal("Other"));
+                client.gui.getChat().addMessage(Component.literal("Same message"));
+                check(!lines.get(0).content().getString().contains("(x"), "a message in between starts a new count");
+            });
+
+            // Item Counter.
+            world.getServer().runCommand("item replace entity @a inventory.5 with minecraft:totem_of_undying");
+            world.getServer().runCommand("item replace entity @a inventory.7 with minecraft:totem_of_undying");
+            world.getServer().runCommand("item replace entity @a inventory.6 with minecraft:ender_pearl 16");
+            context.runOnClient(client -> { m.itemCounter.enabled = true; m.save(); });
+            context.waitTicks(5);
+            context.runOnClient(client -> check(hudText(m.itemCounter).equals("Totems 2   Pearls 16"), "Item Counter counts totems and pearls: " + hudText(m.itemCounter)));
+
+            // Scoreboard: a sidebar without the red numbers.
+            world.getServer().runCommand("scoreboard objectives add nico dummy \"Test Board\"");
+            world.getServer().runCommand("scoreboard objectives setdisplay sidebar nico");
+            world.getServer().runCommand("scoreboard players set Alice nico 42");
+            world.getServer().runCommand("scoreboard players set Bob nico 7");
+            context.runOnClient(client -> { m.scoreboard.enabled = true; m.scoreNumbers.set(1); m.scoreHide.set(0); m.save(); });
+            context.waitTicks(5);
+
+            // Low Health Warning, with the scoreboard and item counter in the same picture.
+            world.getServer().runCommand("gamemode survival @a");
+            context.runOnClient(client -> { m.lowHealth.enabled = true; m.lowHealthAt.set(6); m.save(); client.player.setHealth(4); });
+            world.getServer().runCommand("effect give @a minecraft:regeneration 1 0 true");
+            world.getServer().runCommand("effect clear @a minecraft:regeneration");
+            context.waitTicks(3);
+            context.takeScreenshot("nicoclient-0c-scoreboard-items-lowhealth");
+            world.getServer().runCommand("effect give @a minecraft:instant_health 1 5 true");
+            world.getServer().runCommand("gamemode creative @a");
+            world.getServer().runCommand("scoreboard objectives remove nico");
+            world.getServer().runCommand("clear @a minecraft:totem_of_undying");
+            world.getServer().runCommand("clear @a minecraft:ender_pearl");
+            context.runOnClient(client -> { m.lowHealth.enabled = false; m.itemCounter.enabled = false; m.scoreboard.enabled = false; m.save(); });
+
+            // Scroll zoom: while C is held, scrolling zooms further and does not change the hotbar slot.
+            context.runOnClient(client -> { m.zoom.enabled = true; m.zoomFactor.set(4); m.zoomSmooth.set(0); m.zoomScroll.set(1); m.save(); client.player.getInventory().setSelectedSlot(3); });
+            context.getInput().holdKey(NicoClientMod.zoomKey);
+            context.waitTicks(3);
+            context.getInput().scroll(1);
+            context.getInput().scroll(1);
+            context.waitTicks(3);
+            context.runOnClient(client -> {
+                check(Math.abs(NicoClientMod.currentZoom() - 4 * 1.25f * 1.25f) < 0.01f, "scrolling up zooms further: " + NicoClientMod.currentZoom());
+                check(client.player.getInventory().getSelectedSlot() == 3, "scrolling while zooming keeps the hotbar slot");
+            });
+            context.getInput().releaseKey(NicoClientMod.zoomKey);
+            context.waitTicks(3);
+            context.runOnClient(client -> check(NicoClientMod.currentZoom() == 1, "releasing zoom resets the scroll zoom"));
+            context.waitTicks(70);
 
             // Only the default module is on at first.
             context.runOnClient(client -> check(m.fps.enabled && !m.coords.enabled, "default module state"));

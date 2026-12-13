@@ -21,6 +21,14 @@ export interface Instance {
   color: number;
   created: string;
   lastPlayed?: string;
+  /** Gigabytes of RAM for the game, or 0 to let the official launcher decide. */
+  memory?: number;
+}
+export const MEMORY_CHOICES = [0, 2, 3, 4, 6, 8, 12, 16];
+function memory(value: unknown): number {
+  if (value === undefined || value === null) return 0;
+  if (typeof value !== 'number' || !MEMORY_CHOICES.includes(value)) throw new Error('Invalid memory setting.');
+  return value;
 }
 interface Store { selected: string; instances: Instance[] }
 
@@ -56,6 +64,7 @@ export async function readStore(root: string): Promise<Store> {
         ? { ...mainInstance(), name: cleanName(item.name ?? 'NicoClient'), color: Number.isInteger(item.color) ? Math.abs(item.color) % COLORS : 0 }
         : { id: item.id, name: cleanName(item.name), game: gameVersion(item.game), loader: 'fabric', loaderVersion: loaderVersion(item.loaderVersion), color: Number.isInteger(item.color) ? Math.abs(item.color) % COLORS : 0, created: typeof item.created === 'string' ? item.created : new Date().toISOString() };
       if (typeof item.lastPlayed === 'string') instance.lastPlayed = item.lastPlayed;
+      try { const gb = memory(item.memory); if (gb) instance.memory = gb; } catch { /* Ignored: back to automatic. */ }
       instances.push(instance); seen.add(instance.id);
     } catch { /* A broken entry is left out rather than breaking the launcher. */ }
   }
@@ -122,7 +131,7 @@ export function selectInstance(root: string, id: unknown): Promise<Instance> {
   });
 }
 
-export function editInstance(root: string, id: unknown, edits: { name?: unknown; color?: unknown }): Promise<Instance> {
+export function editInstance(root: string, id: unknown, edits: { name?: unknown; color?: unknown; memory?: unknown }): Promise<Instance> {
   return change(root, store => {
     const found = store.instances.find(item => item.id === id);
     if (!found) throw new Error('That instance no longer exists.');
@@ -134,6 +143,10 @@ export function editInstance(root: string, id: unknown, edits: { name?: unknown;
     if (edits.color !== undefined) {
       if (!Number.isInteger(edits.color)) throw new Error('Invalid color.');
       found.color = Math.abs(edits.color as number) % COLORS;
+    }
+    if (edits.memory !== undefined) {
+      const gb = memory(edits.memory);
+      if (gb) found.memory = gb; else delete found.memory;
     }
     return found;
   });
@@ -171,4 +184,17 @@ export async function fabricVersions(): Promise<{ games: string[]; loader: strin
   if (!releases.length || !loader) throw new Error('Fabric returned no versions.');
   versionCache = { at: Date.now(), value: { games: releases.slice(0, 60), loader } };
   return versionCache.value;
+}
+
+/** A free instance name based on the given one: "Name", "Name 2", "Name 3" … within 32 characters. */
+export async function uniqueName(root: string, wanted: string): Promise<string> {
+  const base = cleanName(wanted.slice(0, 32));
+  const taken = new Set((await readStore(root)).instances.map(item => item.name.toLowerCase()));
+  if (!taken.has(base.toLowerCase())) return base;
+  for (let n = 2; n < 100; n++) {
+    const suffix = ` ${n}`;
+    const name = base.slice(0, 32 - suffix.length).trimEnd() + suffix;
+    if (!taken.has(name.toLowerCase())) return name;
+  }
+  throw new Error('Too many instances with this name.');
 }

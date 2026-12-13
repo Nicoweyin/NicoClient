@@ -56,11 +56,13 @@ public final class NicoClientMod implements ClientModInitializer {
         freelookKey = KeyBindingHelper.registerKeyBinding(new KeyMapping("key.nicoclient.freelook", InputConstants.Type.KEYSYM, GLFW.GLFW_KEY_LEFT_ALT, category));
         waypointKey = KeyBindingHelper.registerKeyBinding(new KeyMapping("key.nicoclient.waypoints", InputConstants.Type.KEYSYM, GLFW.GLFW_KEY_M, category));
         Reconnect.register();
+        InventorySearch.register();
         ClientTickEvents.END_CLIENT_TICK.register(client -> {
             while (toggle.consumeClick()) { MODULES.fps.enabled = !MODULES.fps.enabled; MODULES.save(); }
             while (gui.consumeClick()) if (client.screen == null) client.setScreen(new NicoScreen());
             while (waypointKey.consumeClick()) if (client.screen == null && client.player != null) client.setScreen(new WaypointScreen(null));
             applyOptions(client);
+            Screenshots.tick(client);
             Pickups.tick(client);
             Combat.tick(client);
             ArmorWarning.tick(client);
@@ -234,8 +236,23 @@ public final class NicoClientMod implements ClientModInitializer {
     }
 
     /** How far the view is zoomed in right now; moves gently unless Smooth zoom is off. */
+    /** Extra zoom from the scroll wheel while the zoom key is held; back to 1 when it is released. */
+    private static float zoomScroll = 1;
+    /** Returns true when the scroll was used for zooming, so the hotbar does not change. */
+    public static boolean onZoomScroll(double amount) {
+        Minecraft client = Minecraft.getInstance();
+        if (amount == 0 || client.screen != null || client.player == null || !MODULES.zoom.enabled || !MODULES.zoomScroll.on() || zoomKey == null || !zoomKey.isDown()) return false;
+        float base = MODULES.zoomFactor.get();
+        zoomScroll = Math.max(1.5f / base, Math.min(50f / base, zoomScroll * (amount > 0 ? 1.25f : 0.8f)));
+        return true;
+    }
+
+    /** The zoom of the last frame, for the game test. */
+    public static float currentZoom() { return zoomAmount; }
+
     public static float zoomAmount(boolean held) {
-        float target = held ? MODULES.zoomFactor.get() : 1;
+        if (!held) zoomScroll = 1;
+        float target = held ? MODULES.zoomFactor.get() * zoomScroll : 1;
         long now = System.nanoTime();
         float seconds = lastZoomFrame == 0 ? 0 : Math.min(0.1f, (now - lastZoomFrame) / 1e9f);
         lastZoomFrame = now;
