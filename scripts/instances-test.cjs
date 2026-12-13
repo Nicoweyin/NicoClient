@@ -143,3 +143,31 @@ test('the screenshot gallery lists PNGs newest first and refuses unsafe names', 
   for (const bad of ['../a/old.png', 'x\\old.png', 'old.jpg', '.hidden.png']) await assert.rejects(shotPath(a, bad), /Invalid/);
   await assert.rejects(shotPath(a, 'missing.png'));
 }));
+
+test('the crash helper explains common crashes in plain words', () => {
+  const { explainCrash } = require('../dist/crashes.js');
+  assert.equal(explainCrash('[main/INFO] Loading Minecraft\n[Render thread/INFO] Stopping!'), undefined);
+  const missing = explainCrash("Incompatible mods found!\n - Mod 'Sodium Extra' (sodium-extra) 0.6 requires any version of 'Sodium' (sodium), which is missing!\n\t - You must install any version of sodium.");
+  assert.equal(missing.kind, 'mods');
+  assert.match(missing.detail, /Sodium Extra.*requires.*Sodium.*which is missing/);
+  assert.equal(explainCrash('java.lang.OutOfMemoryError: Java heap space').kind, 'memory');
+  assert.equal(explainCrash('GLFW error 65542: WGL: The driver does not appear to support OpenGL').kind, 'graphics');
+  const mixin = explainCrash('Caused by: org.spongepowered.asm.mixin.transformer.throwables.MixinTransformerError: Mixin apply for mod badmod failed badmod.mixins.json:FooMixin');
+  assert.equal(mixin.kind, 'mod'); assert.deepEqual(mixin.mods, ['badmod']);
+  const report = explainCrash('---- Minecraft Crash Report ----\nDescription: Rendering overlay\n\nSuspected Mods: \n\tIris (iris)\n\tSodium (sodium)\nStacktrace:');
+  assert.equal(report.kind, 'crash'); assert.equal(report.title, 'Rendering overlay'); assert.deepEqual(report.mods, ['Iris', 'Sodium']);
+});
+
+test('the crash helper finds only crashes newer than the last start', () => withDir(async root => {
+  const { findCrash } = require('../dist/crashes.js');
+  await fs.mkdir(path.join(root, 'crash-reports')); await fs.mkdir(path.join(root, 'logs'));
+  const old = path.join(root, 'crash-reports', 'crash-2026-01-01_10.00.00-client.txt');
+  await fs.writeFile(old, '---- Minecraft Crash Report ----\nDescription: Old crash');
+  await fs.utimes(old, 1000, 1000);
+  await fs.writeFile(path.join(root, 'logs', 'latest.log'), '[main/INFO] fine');
+  assert.equal(await findCrash(root, 5_000_000), undefined);
+  assert.equal((await findCrash(root, 0)).title, 'Old crash');
+  await fs.writeFile(path.join(root, 'logs', 'latest.log'), 'Exception in thread "main" java.lang.OutOfMemoryError: Java heap space');
+  const crash = await findCrash(root, 5_000_000);
+  assert.equal(crash.kind, 'memory'); assert.equal(path.basename(crash.file), 'latest.log');
+}));

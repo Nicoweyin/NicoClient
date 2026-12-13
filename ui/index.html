@@ -35,11 +35,16 @@
       <header><span id="page-title">HOME</span><span class="badge" id="update-chip">EARLY ACCESS</span></header>
 
       <section class="page active" id="home">
+        <div class="crash-card" id="crash-card" role="alert" hidden>
+          <div class="crash-icon" aria-hidden="true">!</div>
+          <div class="crash-text"><small id="crash-when">YOUR LAST GAME CRASHED</small><strong id="crash-title"></strong><p id="crash-detail"></p></div>
+          <div class="crash-actions"><button class="primary" id="crash-fix" hidden></button><button class="secondary" id="crash-open">Open report</button><button class="secondary" id="crash-dismiss">Dismiss</button></div>
+        </div>
         <div class="hero">
           <div class="hero-content">
             <div class="eyebrow">WELCOME BACK</div>
             <h1>Make every<br><em>block count.</em></h1>
-            <p>55 modules, your own cosmetics and a HUD you place yourself. Built around you.</p>
+            <p>63 modules, your own cosmetics and a HUD you place yourself. Built around you.</p>
             <div class="hero-actions">
               <button class="play" id="play"><span>▶</span> PLAY</button>
               <button class="version" id="hero-instance" title="Switch instance"><small>INSTANCE</small><strong id="hero-version">NicoClient · 1.21.11</strong></button>

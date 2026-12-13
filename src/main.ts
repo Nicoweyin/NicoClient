@@ -1,6 +1,7 @@
 import { readCosmetics, writeCosmetic, readSettings, writeSetting, listProfiles, applyProfile } from './cosmetics-config';
 import { app, BrowserWindow, clipboard, dialog, ipcMain, nativeImage, shell } from 'electron';
 import { listShots, shotPath } from './screenshots';
+import { findCrash } from './crashes';
 import { existsSync, mkdirSync, watch, type FSWatcher } from 'node:fs';
 import { cp, readdir, rm } from 'node:fs/promises';
 import path from 'node:path';
@@ -190,6 +191,26 @@ void app.whenReady().then(async () => {
     trusted(event);
     const instance = await getInstance(rootDirectory, id === undefined ? undefined : id);
     const error = await shell.openPath(await ensureInstanceDirectories(rootDirectory, instance));
+    if (error) throw new Error(error);
+  });
+  // The last crash since this instance was last played, with a plain reason.
+  async function lastCrash(id: unknown) {
+    const instance = await getInstance(rootDirectory, id);
+    if (!instance.lastPlayed) return undefined;
+    // A little before PLAY was pressed: the clock of the game and the file system can differ slightly.
+    const since = Math.max(Date.parse(instance.lastPlayed) - 60_000, Date.now() - 3 * 24 * 3600_000);
+    return findCrash(instanceDirectory(rootDirectory, instance), since);
+  }
+  ipcMain.handle('instances-crash', async (event, id: unknown) => {
+    trusted(event);
+    const crash = await lastCrash(id);
+    return crash && { kind: crash.kind, title: crash.title, detail: crash.detail, mods: crash.mods, time: crash.time, report: path.basename(crash.file) };
+  });
+  ipcMain.handle('instances-crash-open', async (event, id: unknown) => {
+    trusted(event);
+    const crash = await lastCrash(id);
+    if (!crash) throw new Error('The crash report is gone.');
+    const error = await shell.openPath(crash.file);
     if (error) throw new Error(error);
   });
   ipcMain.handle('launcher-info', async event => {

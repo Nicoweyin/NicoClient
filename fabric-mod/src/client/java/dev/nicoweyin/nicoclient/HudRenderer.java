@@ -375,6 +375,8 @@ public final class HudRenderer {
         float health = entity.getHealth(), max = Math.max(1, entity.getMaxHealth()), ratio = Math.max(0, Math.min(1, health / max));
         Ui.rounded(g, x, y, 130, 32, 6, background());
         String distance = NicoClientMod.MODULES.targetDistance.on() ? String.format(Locale.ROOT, "%.1f m", entity.distanceTo(client.player)) : "";
+        int pops = NicoClientMod.MODULES.totemPops.enabled && entity instanceof net.minecraft.world.entity.player.Player player ? TotemPops.pops(player) : 0;
+        if (pops > 0) distance = pops + (pops == 1 ? " pop" : " pops") + (distance.isEmpty() ? "" : "  " + distance);
         Ui.text(g, Ui.fit(entity.getDisplayName().getString(), 120 - Ui.width(distance) - 6), x + 6, y + 5, textColor());
         if (!distance.isEmpty()) Ui.text(g, distance, x + 124 - Ui.width(distance), y + 5, Ui.MUTED);
         int bar = ratio > 0.5f ? Ui.mix(0xFFFFE27A, 0xFF6BF28C, (ratio - 0.5f) * 2) : Ui.mix(0xFFFF6B6B, 0xFFFFE27A, ratio * 2);

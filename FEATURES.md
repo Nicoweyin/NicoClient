@@ -92,3 +92,6 @@ The separate Fabric project has the HUD modules marked below, Zoom, Low Fire, Fu
 - [x] Scoreboard module: hides the red score numbers, or the whole sidebar (game test screenshot).
 - [x] Item Counter HUD: totems, ender pearls, golden apples, XP bottles and blocks you carry, each can be turned off (game test).
 - [x] Low Health Warning: a pulsing red glow at the screen edges at 2, 3 or 4 hearts, stronger the lower you are (game test screenshot).
+- [x] Totem Pop Counter: a chat line when a player pops a totem, with the count since their last death, and the count in the Target HUD (game test).
+- [x] Durability Numbers: uses left on each tool in the hotbar, green, yellow or red; optionally only below 25% (game test).
+- [x] Crash helper: after a crash, Home says in plain words what went wrong (missing mod, out of memory, broken mod, graphics driver, Java) with a button to fix it or open the report (unit tests; card checked in the running launcher).

@@ -549,6 +549,7 @@ async function refreshInstances() {
   renderSettings();
   renderInstanceGrid();
   renderJumpRow();
+  void checkCrash();
 }
 
 function instanceCard(instance, compact) {
@@ -1003,3 +1004,43 @@ document.getElementById('shot-delete').addEventListener('click', async () => {
     if (visibleShots().length) void openShot(shotShown); else shotDialog.close();
   } catch (error) { toast(friendlyError(error, 'Could not delete it.'), 'bad'); }
 });
+
+
+// ---- Crash helper: tells in plain words why the last game of the selected instance crashed.
+let crashShown = null;
+async function checkCrash() {
+  const card = document.getElementById('crash-card');
+  const instance = selectedInstance();
+  let crash = null;
+  try { crash = instance ? await window.nicoClient.instanceCrash(instance.id) : null; } catch { crash = null; }
+  const seen = Number(localStorage.getItem(`crashSeen:${instance?.id}`) || 0);
+  if (!crash || crash.time <= seen) { card.hidden = true; crashShown = null; return; }
+  crashShown = { id: instance.id, ...crash };
+  document.getElementById('crash-when').textContent = `${instance.name.toUpperCase()} CRASHED · ${new Date(crash.time).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' })}`;
+  document.getElementById('crash-title').textContent = crash.title;
+  document.getElementById('crash-detail').textContent = crash.detail;
+  const fix = document.getElementById('crash-fix');
+  fix.hidden = !['memory', 'mod', 'mods', 'crash'].includes(crash.kind) || (crash.kind === 'crash' && !crash.mods.length);
+  fix.textContent = crash.kind === 'memory' ? 'Give it more RAM' : 'Check the mods';
+  card.hidden = false;
+}
+document.getElementById('crash-dismiss').addEventListener('click', () => {
+  if (crashShown) localStorage.setItem(`crashSeen:${crashShown.id}`, String(crashShown.time));
+  document.getElementById('crash-card').hidden = true;
+});
+document.getElementById('crash-open').addEventListener('click', () => { if (crashShown) window.nicoClient.openCrash(crashShown.id).catch(error => toast(friendlyError(error, 'Could not open the report.'), 'bad')); });
+document.getElementById('crash-fix').addEventListener('click', () => {
+  if (!crashShown) return;
+  if (crashShown.kind === 'memory') { showPage('instances'); openInstanceDialog(selectedInstance()); return; }
+  showPage('mods');
+  document.querySelector('.tab[data-tab="mods"]')?.click();
+  // Point at the suspected mod in the installed list once it is drawn.
+  setTimeout(() => {
+    const list = document.getElementById('installed-mods');
+    const wanted = crashShown.mods.map(mod => mod.toLowerCase().replace(/[^a-z0-9]/g, ''));
+    const rows = [...list.children].filter(row => wanted.some(mod => mod && row.textContent.toLowerCase().replace(/[^a-z0-9]/g, '').includes(mod)));
+    for (const row of rows) { row.classList.remove('flash'); void row.offsetWidth; row.classList.add('flash'); }
+    (rows[0] || list).scrollIntoView({ behavior: 'smooth', block: 'center' });
+  }, 400);
+});
+window.addEventListener('focus', () => { void checkCrash(); });

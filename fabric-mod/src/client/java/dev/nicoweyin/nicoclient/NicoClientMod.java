@@ -247,6 +247,14 @@ public final class NicoClientMod implements ClientModInitializer {
         return true;
     }
 
+    /** The number Durability Numbers draws on an item, or null for none. */
+    public static String durabilityText(net.minecraft.world.item.ItemStack stack) {
+        if (!MODULES.durability.enabled || stack.isEmpty() || !stack.isDamageableItem()) return null;
+        int left = stack.getMaxDamage() - stack.getDamageValue();
+        if (MODULES.durabilityLow.on() && left * 4 >= stack.getMaxDamage()) return null;
+        return Integer.toString(left);
+    }
+
     /** The zoom of the last frame, for the game test. */
     public static float currentZoom() { return zoomAmount; }
 

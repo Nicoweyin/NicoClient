@@ -17,6 +17,8 @@ contextBridge.exposeInMainWorld('nicoClient', {
   pickModpack: () => ipcRenderer.invoke('modpacks-pick'),
   // A dropped .mrpack only reveals its path here, in the preload.
   importModpack: (file: File) => ipcRenderer.invoke('modpacks-import', webUtils.getPathForFile(file)),
+  instanceCrash: (id: string) => ipcRenderer.invoke('instances-crash', id),
+  openCrash: (id: string) => ipcRenderer.invoke('instances-crash-open', id),
   screenshots: () => ipcRenderer.invoke('screenshots-list'),
   screenshotImage: (id: string, name: string, large = false) => ipcRenderer.invoke('screenshots-image', id, name, large),
   copyScreenshot: (id: string, name: string) => ipcRenderer.invoke('screenshots-copy', id, name),

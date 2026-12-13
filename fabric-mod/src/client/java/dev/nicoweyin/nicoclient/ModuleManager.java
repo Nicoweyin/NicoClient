@@ -74,7 +74,9 @@ public final class ModuleManager {
         Map.entry("compactchat", "Repeated chat messages stack as (x2), (x3)"),
         Map.entry("scoreboard", "Hide the red numbers or the whole scoreboard"),
         Map.entry("itemcount", "Totems, pearls, golden apples and more you carry"),
-        Map.entry("lowhealth", "A red glow at the screen edges when health is low"));
+        Map.entry("lowhealth", "A red glow at the screen edges when health is low"),
+        Map.entry("totempops", "Tells you in chat when a player pops a totem"),
+        Map.entry("durability", "Uses left on tools and armor in the hotbar"));
 
     /** One configurable value of a module, shown as switch or segmented choice. */
     public static final class Setting {
@@ -198,10 +200,14 @@ public final class ModuleManager {
     public final Module compactChat = new Module("compactchat", "Compact Chat", "Utility", true);
     public final Module scoreboard = new Module("scoreboard", "Scoreboard", "Visuals");
     public final Module lowHealth = new Module("lowhealth", "Low Health Warning", "Visuals");
+    public final Module totemPops = new Module("totempops", "Totem Pop Counter", "Utility");
+    public final Module durability = new Module("durability", "Durability Numbers", "Visuals");
 
     public final Setting zoomFactor = zoom.choice("factor", "Zoom factor", 4, new String[] {"2x", "4x", "8x"}, 2, 4, 8);
     public final Setting zoomSmooth = zoom.toggle("smooth", "Smooth zoom", true);
     public final Setting zoomScroll = zoom.toggle("scroll", "Scroll to zoom further", true);
+    public final Setting totemSelf = totemPops.toggle("self", "Count your own totems too", true);
+    public final Setting durabilityLow = durability.toggle("low", "Only when below 25%", false);
     public final Setting scoreNumbers = scoreboard.toggle("numbers", "Hide red numbers", true);
     public final Setting scoreHide = scoreboard.toggle("hide", "Hide the scoreboard", false);
     public final Setting lowHealthAt = lowHealth.choice("at", "Warn at", 6, new String[] {"2 hearts", "3 hearts", "4 hearts"}, 4, 6, 8);
@@ -276,7 +282,7 @@ public final class ModuleManager {
     /** False until the first-run hint about the menu key has been shown. */
     public boolean welcomed;
     public final List<HudModule> hudModules = List.of(fps, keys, cps, coords, direction, speed, biome, ping, clock, session, armor, held, day, light, memory, server, potions, pickups, reach, combo, food, arrows, target, itemCounter);
-    public final List<Module> modules = Stream.concat(hudModules.stream(), Stream.<Module>of(zoom, crosshair, lowFire, fullbright, trajectories, noFog, noWeather, customTime, noVignette, noHurtCam, blockOutline, staticFov, clearWater, hitColor, freelook, noPumpkin, tabPing, toggleSprint, toggleSneak, autoSprint, copyCoords, toolProtect, deathPos, chatTime, chatHistory, quietMode, autoReconnect, waypoints, armorWarning, inventorySearch, screenshotToast, compactChat, scoreboard, lowHealth, particles, dynamicFps, entityDistance)).toList();
+    public final List<Module> modules = Stream.concat(hudModules.stream(), Stream.<Module>of(zoom, crosshair, lowFire, fullbright, trajectories, noFog, noWeather, customTime, noVignette, noHurtCam, blockOutline, staticFov, clearWater, hitColor, freelook, noPumpkin, tabPing, toggleSprint, toggleSneak, autoSprint, copyCoords, toolProtect, deathPos, chatTime, chatHistory, quietMode, autoReconnect, waypoints, armorWarning, inventorySearch, screenshotToast, compactChat, scoreboard, lowHealth, totemPops, durability, particles, dynamicFps, entityDistance)).toList();
     /** Modules many public servers do not allow; Server-safe mode pauses them there. */
     public final List<Module> serverRestricted = List.of(freelook, trajectories);
     private final Path path = FabricLoader.getInstance().getConfigDir().resolve("nicoclient.properties");

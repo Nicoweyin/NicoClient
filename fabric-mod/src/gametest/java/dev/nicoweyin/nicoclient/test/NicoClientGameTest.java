@@ -143,6 +143,36 @@ public final class NicoClientGameTest implements FabricClientGameTest {
             world.getServer().runCommand("clear @a minecraft:ender_pearl");
             context.runOnClient(client -> { m.lowHealth.enabled = false; m.itemCounter.enabled = false; m.scoreboard.enabled = false; m.save(); });
 
+            // Totem Pop Counter: the server's totem event for a player gives a chat line with the count.
+            context.runOnClient(client -> { m.totemPops.enabled = true; m.totemSelf.set(1); m.save(); dev.nicoweyin.nicoclient.TotemPops.reset(); });
+            world.getServer().runCommand("item replace entity @a weapon.offhand with minecraft:totem_of_undying");
+            world.getServer().runCommand("gamemode survival @a");
+            context.waitTicks(15);
+            world.getServer().runCommand("damage @p 100 minecraft:generic");
+            context.waitTicks(5);
+            context.runOnClient(client -> {
+                check(dev.nicoweyin.nicoclient.TotemPops.pops(client.player) == 1, "a totem pop is counted (health " + client.player.getHealth() + ", offhand " + client.player.getOffhandItem() + ")");
+                var lines = ((dev.nicoweyin.nicoclient.mixin.ChatComponentAccessor) client.gui.getChat()).nicoclient$allMessages();
+                boolean said = lines.stream().limit(5).anyMatch(line -> line.content().getString().contains("Player0 popped 1 totem"));
+                check(said, "the pop is told in chat");
+            });
+            world.getServer().runCommand("gamemode creative @a");
+            world.getServer().runCommand("effect give @a minecraft:instant_health 1 5 true");
+
+            // Durability Numbers: a damaged sword in the hotbar shows the uses left.
+            context.runOnClient(client -> { m.durability.enabled = true; m.durabilityLow.set(0); m.save(); });
+            world.getServer().runCommand("item replace entity @a hotbar.1 with minecraft:diamond_sword[damage=1500]");
+            world.getServer().runCommand("item replace entity @a hotbar.2 with minecraft:iron_pickaxe[damage=10]");
+            context.waitTicks(3);
+            context.runOnClient(client -> {
+                check("61".equals(NicoClientMod.durabilityText(client.player.getInventory().getItem(1))), "sword shows 61 uses left");
+                m.durabilityLow.set(1);
+                check(NicoClientMod.durabilityText(client.player.getInventory().getItem(2)) == null, "only-low hides a fresh pickaxe");
+                m.durabilityLow.set(0);
+            });
+            context.takeScreenshot("nicoclient-0d-totems-durability");
+            context.runOnClient(client -> { m.durability.enabled = false; m.totemPops.enabled = false; m.save(); });
+
             // Scroll zoom: while C is held, scrolling zooms further and does not change the hotbar slot.
             context.runOnClient(client -> { m.zoom.enabled = true; m.zoomFactor.set(4); m.zoomSmooth.set(0); m.zoomScroll.set(1); m.save(); client.player.getInventory().setSelectedSlot(3); });
             context.getInput().holdKey(NicoClientMod.zoomKey);
@@ -536,7 +566,7 @@ public final class NicoClientGameTest implements FabricClientGameTest {
             context.runOnClient(client -> { m.deathPos.enabled = true; m.deathCopy.set(1); client.keyboardHandler.setClipboard("before"); });
             world.getServer().runCommand("execute as @a at @s run tp @s ~ ~ ~25");
             context.waitTicks(5);
-            world.getServer().runCommand("kill @a");
+            world.getServer().runCommand("damage @p 100 minecraft:generic");
             context.waitTicks(20);
             context.runOnClient(client -> {
                 BlockPos pos = client.player.blockPosition();
